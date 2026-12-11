@@ -1,0 +1,417 @@
+package com.junksweep.app.gallery
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
+import android.os.Environment
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.junksweep.app.util.formatBytes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** A set of items that can be shown in a grid. */
+sealed interface Source {
+    data object All : Source
+    data object Videos : Source
+    data object Recent : Source
+    data object Favorites : Source
+    data object LargeVideos : Source
+    data object Screenshots : Source
+    data object Trash : Source
+    data object Private : Source
+    data class Folder(val path: String) : Source
+    /** A folder with its own bottom tab: everything in it, photos and videos. */
+    data class Pinned(val path: String) : Source
+}
+
+sealed interface Route {
+    data object Home : Route
+    data class Grid(val source: Source) : Route
+    data class Viewer(val source: Source, val path: String) : Route
+    data object Clean : Route
+    data object Similar : Route
+    data object Organize : Route
+    data object Settings : Route
+    data object Lock : Route
+}
+
+data class Album(val path: String, val name: String, val items: List<MediaItem>) {
+    val size: Long get() = items.sumOf { it.size }
+}
+
+/** A file just swiped into the recycle bin, with what it takes to put it back. */
+data class Undo(val item: MediaItem, val trashed: String, val index: Int, val favorite: Boolean)
+
+data class GalleryState(
+    val undo: Undo? = null,
+    /** Set after an undo so the viewer can jump back to that item. */
+    val restored: String? = null,
+    val loading: Boolean = true,
+    val items: List<MediaItem> = emptyList(),
+    val trash: List<MediaItem> = emptyList(),
+    val hidden: List<MediaItem> = emptyList(),
+    val favorites: Set<String> = emptySet(),
+    val createdAlbums: Set<String> = emptySet(),
+    val similar: List<List<MediaItem>>? = null,
+    val similarProgress: String = "",
+    val message: String? = null,
+) {
+    /** What the Images tab shows. Videos have their own tab. */
+    val images: List<MediaItem> get() = items.filterNot { it.isVideo }
+
+    fun itemsFor(source: Source): List<MediaItem> = when (source) {
+        Source.All -> images
+        Source.Videos -> items.filter { it.isVideo }
+        Source.Recent -> (System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000).let { since ->
+            images.filter { it.modified >= since }
+        }
+        Source.Favorites -> items.filter { it.path in favorites }
+        Source.LargeVideos -> items.filter { it.isVideo && it.size >= LARGE_VIDEO_BYTES }
+            .sortedByDescending { it.size }
+        Source.Screenshots -> items.filter { it.isScreenshot() }
+        Source.Trash -> trash
+        Source.Private -> hidden
+        is Source.Folder -> images.filter { it.folder == source.path }
+        is Source.Pinned -> items.filter { it.folder == source.path }
+    }
+
+    fun albums(sort: AlbumSort, from: List<MediaItem> = items): List<Album> {
+        val byFolder = from.groupBy { it.folder }
+        val empty = createdAlbums.filter { it !in byFolder && File(it).isDirectory }
+        val albums = byFolder.map { (path, list) -> Album(path, File(path).name, list) } +
+            empty.map { Album(it, File(it).name, emptyList()) }
+        return when (sort) {
+            AlbumSort.RECENT -> albums.sortedByDescending { it.items.firstOrNull()?.modified ?: Long.MAX_VALUE }
+            AlbumSort.NAME -> albums.sortedBy { it.name.lowercase() }
+            AlbumSort.COUNT -> albums.sortedByDescending { it.items.size }
+            AlbumSort.SIZE -> albums.sortedByDescending { it.size }
+        }
+    }
+
+    companion object {
+        const val LARGE_VIDEO_BYTES = 20L * 1024 * 1024
+    }
+}
+
+fun MediaItem.isScreenshot(): Boolean =
+    !isVideo && (path.contains("/Screenshots/", ignoreCase = true) || name.startsWith("Screenshot", ignoreCase = true))
+
+class GalleryViewModel(application: Application) : AndroidViewModel(application) {
+
+    val prefs = GalleryPrefs.get(application)
+    private val trash = HiddenStore(application, HiddenStore.TRASH)
+    private val private = HiddenStore(application, HiddenStore.PRIVATE)
+
+    private val _state = MutableStateFlow(
+        GalleryState(favorites = prefs.favorites, createdAlbums = prefs.albums)
+    )
+    val state = _state.asStateFlow()
+
+    private val _stack = MutableStateFlow<List<Route>>(listOf(Route.Home))
+    val stack = _stack.asStateFlow()
+
+    private var similarJob: Job? = null
+
+    // Each bottom tab keeps its own place, filed under its first screen.
+    private val saved = mutableMapOf<Route, List<Route>>()
+    private var root: Route = Route.Home
+
+    fun show(next: Route) {
+        if (next == root) return
+        saved[root] = _stack.value
+        root = next
+        _state.update { it.copy(message = null, restored = null) }
+        _stack.value = saved[next] ?: listOf(next)
+    }
+
+    fun open(route: Route) {
+        // A leftover "restored" would make the next viewer jump to the wrong photo.
+        _state.update { it.copy(message = null, restored = null) }
+        _stack.update { it + route }
+    }
+
+    fun back() {
+        _stack.update { if (it.size > 1) it.dropLast(1) else it }
+    }
+
+    /** Back to the PIN screen, from wherever inside Private we were. */
+    fun leavePrivate() {
+        _stack.update { val at = it.indexOf(Route.Lock); if (at < 0) it else it.take(at + 1) }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            try {
+                val items = MediaRepository.load(getApplication())
+                val (t, h) = withContext(Dispatchers.IO) { trash.list() to private.list() }
+                _state.update { it.copy(loading = false, items = items, trash = t, hidden = h) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(loading = false, message = "Couldn't load photos: ${e.message}") }
+            }
+        }
+    }
+
+    fun toggleFavorite(paths: Collection<String>) {
+        val current = prefs.favorites
+        val next = if (current.containsAll(paths)) current - paths.toSet() else current + paths
+        prefs.favorites = next
+        _state.update { it.copy(favorites = next) }
+    }
+
+    /** Deletes, or moves to the recycle bin when that setting is on. */
+    fun delete(paths: List<String>) = change {
+        val total = _state.value.items.filter { it.path in paths }.sumOf { it.size }
+        if (prefs.settings.value.useRecycleBin) {
+            val moved = trash.add(paths)
+            forget(moved)
+            "Moved ${moved.size} item(s) to the recycle bin." + failures(paths.size - moved.size)
+        } else {
+            val deleted = paths.filter { File(it).delete() }
+            if (deleted.isNotEmpty()) {
+                MediaScannerConnection.scanFile(getApplication(), deleted.toTypedArray(), null, null)
+            }
+            forget(deleted)
+            val freed = if (deleted.size == paths.size) " (${formatBytes(total)})" else ""
+            "Deleted ${deleted.size} item(s)$freed." + failures(paths.size - deleted.size)
+        }
+    }
+
+    /** Swipe to delete: always goes to the recycle bin, so that it can be undone. */
+    fun binWithUndo(item: MediaItem, onFailed: () -> Unit) {
+        viewModelScope.launch {
+            val trashed = withContext(Dispatchers.IO) { runCatching { trash.addOne(item.path) }.getOrNull() }
+            if (trashed == null) {
+                _state.update { it.copy(message = "Couldn't move this file to the recycle bin.") }
+                onFailed()
+                return@launch
+            }
+            val index = _state.value.items.indexOfFirst { it.path == item.path }
+            val favorite = item.path in prefs.favorites
+            forget(listOf(item.path))
+            val bin = withContext(Dispatchers.IO) { trash.list() }
+            _state.update { it.copy(trash = bin, undo = Undo(item, trashed, index, favorite), message = null) }
+        }
+    }
+
+    fun undoBin() {
+        val undo = _state.value.undo ?: return
+        _state.update { it.copy(undo = null) }
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { runCatching { trash.restoreOne(undo.trashed) }.getOrNull() }
+            if (path == null) {
+                _state.update { it.copy(message = "Couldn't restore it. Look in the recycle bin.") }
+                return@launch
+            }
+            if (undo.favorite) prefs.favorites = prefs.favorites + path
+            val bin = withContext(Dispatchers.IO) { trash.list() }
+            _state.update { s ->
+                val items = s.items.filterNot { it.path == path }.toMutableList()
+                items.add(undo.index.coerceIn(0, items.size), undo.item.copy(path = path))
+                s.copy(items = items, trash = bin, favorites = prefs.favorites, restored = path)
+            }
+        }
+    }
+
+    fun dismissUndo() = _state.update { it.copy(undo = null) }
+
+    fun restoredShown() = _state.update { it.copy(restored = null) }
+
+    fun deleteFromTrash(paths: List<String>) = change {
+        "Permanently deleted ${trash.delete(paths)} item(s)."
+    }
+
+    fun restoreFromTrash(paths: List<String>) = change { restored(trash.restore(paths)) }
+
+    fun hide(paths: List<String>) = change {
+        val moved = private.add(paths)
+        forget(moved)
+        "Moved ${moved.size} item(s) to Private." + failures(paths.size - moved.size)
+    }
+
+    fun unhide(paths: List<String>) = change { restored(private.restore(paths)) }
+
+    fun deleteHidden(paths: List<String>) = change { "Permanently deleted ${private.delete(paths)} item(s)." }
+
+    /** Returns false if the name can't be used. */
+    fun createAlbum(name: String): Boolean {
+        val dir = albumDir(name) ?: return false
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        val next = prefs.albums + dir.path
+        prefs.albums = next
+        _state.update { it.copy(createdAlbums = next, message = "Album \"${dir.name}\" created.") }
+        return true
+    }
+
+    fun move(paths: List<String>, folder: String) = change {
+        val dir = File(folder).apply { mkdirs() }
+        val changed = mutableListOf<String>()
+        var count = 0
+        var there = 0
+        for (path in paths) {
+            val source = File(path)
+            // Already in that folder: nothing to do, and not a failure.
+            if (source.parent == dir.path) {
+                there++
+                continue
+            }
+            val target = HiddenStore.freeName(dir, source.name)
+            if (HiddenStore.moveFile(source, target)) {
+                count++
+                changed += path
+                changed += target.path
+                if (path in prefs.favorites) prefs.favorites = prefs.favorites - path + target.path
+            }
+        }
+        if (changed.isNotEmpty()) {
+            MediaScannerConnection.scanFile(getApplication(), changed.toTypedArray(), null, null)
+        }
+        // Show the result right away; the media database catches up a moment later.
+        _state.update { s ->
+            val moved = changed.chunked(2).associate { it[0] to it[1] }
+            s.copy(
+                items = s.items.map { item -> moved[item.path]?.let { item.copy(path = it) } ?: item },
+                favorites = prefs.favorites,
+            )
+        }
+        "Moved $count item(s) to ${dir.name}." + failures(paths.size - count - there)
+    }
+
+    fun rename(path: String, newName: String) = change {
+        val source = File(path)
+        val name = newName.trim()
+        val target = File(source.parentFile, if (source.extension.isEmpty()) name else "$name.${source.extension}")
+        when {
+            name.isEmpty() || name.startsWith(".") || name.any { it in "/\\:*?\"<>|" } -> "That name can't be used."
+            target.path == source.path -> "Name unchanged."
+            target.exists() -> "A file with that name already exists."
+            !source.renameTo(target) -> "Couldn't rename this file."
+            else -> {
+                if (path in prefs.favorites) prefs.favorites = prefs.favorites - path + target.path
+                _state.update { s ->
+                    s.copy(
+                        items = s.items.map { if (it.path == path) it.copy(path = target.path) else it },
+                        favorites = prefs.favorites,
+                    )
+                }
+                scanThenRefresh(path, target.path)
+                "Renamed to ${target.name}."
+            }
+        }
+    }
+
+    fun copy(path: String, folder: String) = change {
+        val source = File(path)
+        val dir = File(folder).apply { mkdirs() }
+        val target = HiddenStore.freeName(dir, source.name)
+        source.copyTo(target)
+        target.setLastModified(source.lastModified())
+        scanThenRefresh(target.path)
+        "Copied to ${dir.name}."
+    }
+
+    fun resize(path: String, percent: Int) = change {
+        val target = ImageTools.resize(path, percent)
+        scanThenRefresh(target.path)
+        "Saved ${target.name} (${formatBytes(target.length())})."
+    }
+
+    fun toPdf(path: String) = change {
+        val target = ImageTools.toPdf(path)
+        scanThenRefresh(target.path)
+        "Saved Documents/${target.name}."
+    }
+
+    /** Saves the frame being shown in a video as a photo. */
+    fun snapshot(path: String, positionMs: Int) = change {
+        val retriever = MediaMetadataRetriever()
+        val frame = try {
+            retriever.setDataSource(path)
+            retriever.getFrameAtTime(positionMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+        } finally {
+            retriever.release()
+        }
+        if (frame == null) return@change "Couldn't capture this frame."
+        val dir = File(Environment.getExternalStorageDirectory(), "Pictures/Gallery Hub").apply { mkdirs() }
+        val target = HiddenStore.freeName(dir, "${File(path).nameWithoutExtension}_${positionMs / 1000}s.jpg")
+        target.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        scanThenRefresh(target.path)
+        "Saved Pictures/Gallery Hub/${target.name}."
+    }
+
+    /** Tells the media database about changed files, then reloads once it has caught up. */
+    private fun scanThenRefresh(vararg paths: String) {
+        var left = paths.size
+        MediaScannerConnection.scanFile(getApplication(), arrayOf(*paths), null) { _, _ ->
+            if (--left == 0) refresh()
+        }
+    }
+
+    fun albumDir(name: String): File? {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean.startsWith(".") || clean.any { it in "/\\:*?\"<>|" }) return null
+        return File(Environment.getExternalStorageDirectory(), "Pictures/$clean")
+    }
+
+    fun findSimilar() {
+        if (similarJob?.isActive == true) return
+        similarJob = viewModelScope.launch {
+            _state.update { it.copy(similar = null, similarProgress = "Looking for similar photos…") }
+            val images = _state.value.items.filterNot { it.isVideo }
+            val sets = SimilarPhotos.find(getApplication(), images) { done, total ->
+                _state.update { it.copy(similarProgress = "Checked $done of $total photos…") }
+            }
+            // Drop anything deleted while we were looking.
+            val present = _state.value.items.mapTo(HashSet()) { it.path }
+            _state.update { s ->
+                s.copy(similar = sets.map { set -> set.filter { it.path in present } }.filter { it.size > 1 })
+            }
+        }
+    }
+
+    private fun forget(paths: List<String>) {
+        val gone = paths.toHashSet()
+        prefs.favorites = prefs.favorites - gone
+        _state.update { s ->
+            s.copy(
+                items = s.items.filterNot { it.path in gone },
+                similar = s.similar?.map { set -> set.filterNot { it.path in gone } }?.filter { it.size > 1 },
+                favorites = prefs.favorites,
+            )
+        }
+    }
+
+    /** Restored files go back into the gallery as soon as the media database knows them. */
+    private fun restored(paths: List<String>): String {
+        if (paths.isNotEmpty()) scanThenRefresh(*paths.toTypedArray())
+        return "Restored ${paths.size} item(s)."
+    }
+
+    private fun failures(count: Int) = if (count > 0) " $count couldn't be processed." else ""
+
+    private fun change(action: () -> String) {
+        viewModelScope.launch {
+            val message = try {
+                withContext(Dispatchers.IO) { action() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Something went wrong: ${e.message}"
+            } catch (e: OutOfMemoryError) {
+                "This image is too large for that."
+            }
+            val (t, h) = withContext(Dispatchers.IO) { trash.list() to private.list() }
+            _state.update { it.copy(trash = t, hidden = h, message = message) }
+        }
+    }
+}
