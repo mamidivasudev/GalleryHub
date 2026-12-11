@@ -1,5 +1,8 @@
 package com.junksweep.app.ui.gallery
 
+import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.TextFields
+import com.junksweep.app.ui.theme.DeleteRed
 import android.view.WindowManager
 import android.content.pm.ActivityInfo
 import androidx.compose.foundation.layout.height
@@ -153,6 +156,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
     var confirmLock by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
+    var textFrom by remember { mutableStateOf<String?>(null) }
     var resize by remember { mutableStateOf(false) }
     var albumAction by remember { mutableStateOf<AlbumAction?>(null) }
     val video = remember { VideoState() }
@@ -284,8 +288,8 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
         DropdownMenu(menu, { menu = false }, containerColor = MenuColor) {
             @Composable
             fun entry(label: String, icon: ImageVector, onClick: () -> Unit) = DropdownMenuItem(
-                text = { Text(label, color = Color.White) },
-                leadingIcon = { Icon(icon, null, tint = Color.White) },
+                text = { Text(label, color = if (label == "Delete") DeleteRed else Color.White) },
+                leadingIcon = { Icon(icon, null, tint = if (label == "Delete") DeleteRed else Color.White) },
                 onClick = {
                     menu = false
                     onClick()
@@ -311,6 +315,8 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
             if (!hiddenSource) {
                 entry("Rename", Icons.Outlined.DriveFileRenameOutline) { rename = true }
                 if (!item.isVideo) {
+                    entry("Extract text", Icons.Outlined.TextFields) { textFrom = item.path }
+                    entry("Google Lens", Icons.Outlined.ImageSearch) { lens(context, item) }
                     entry("Set as", Icons.Outlined.Wallpaper) { setAs(context, item) }
                 }
                 entry("Slide show", Icons.Outlined.Slideshow) {
@@ -506,7 +512,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                             ) { vm.toggleFavorite(listOf(item.path)) }
                         }
                         BarButton("Info", Icons.Outlined.Info, each) { info = true }
-                        BarButton("Delete", Icons.Outlined.Delete, each) { confirmDelete = true }
+                        BarButton("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
                         if (!hiddenSource) {
                             Box(each) {
                                 BarButton("More", Icons.Filled.MoreVert, Modifier.fillMaxWidth()) { menu = true }
@@ -555,6 +561,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
         }
     }
 
+    textFrom?.let { path -> ExtractTextDialog(path) { textFrom = null } }
     if (confirmLock) {
         LockDialog(1, onYes = { vm.hide(listOf(item.path)) }, onDismiss = { confirmLock = false })
     }
@@ -687,7 +694,7 @@ private fun BarButton(
     ) {
         Icon(icon, null, tint = tint)
         // Small enough that eight names sit side by side.
-        Text(label, color = Muted, fontSize = 10.5.sp, maxLines = 1, softWrap = false)
+        Text(label, color = if (tint == DeleteRed) DeleteRed else Muted, fontSize = 10.5.sp, maxLines = 1, softWrap = false)
     }
 }
 

@@ -1,5 +1,8 @@
 package com.junksweep.app.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ButtonDefaults
+import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -142,6 +145,7 @@ fun CleanerScreen(vm: MainViewModel) {
                         onClick = { showConfirm = true },
                         enabled = !busy,
                         modifier = Modifier.weight(2f),
+                        colors = ButtonDefaults.buttonColors(containerColor = DeleteRed, contentColor = Color.White),
                     ) {
                         Text(
                             if (selectedBytes > 0) "Clean ${formatBytes(selectedBytes)}"
@@ -173,7 +177,7 @@ fun CleanerScreen(vm: MainViewModel) {
                 TextButton(onClick = {
                     showConfirm = false
                     vm.clean()
-                }) { Text("Delete") }
+                }) { Text("Delete", color = DeleteRed) }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirm = false }) { Text("Cancel") }

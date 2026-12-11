@@ -230,3 +230,6 @@ fun FolderIcon(name: String, modifier: Modifier = Modifier, tint: Color = Materi
     }
     Icon(icon, null, modifier, tint = tint)
 }
+
+/** Every button that deletes something. */
+val DeleteRed = Color(0xFFFF4D4F)

@@ -14,8 +14,10 @@ android {
         applicationId = "com.junksweep.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "4.1"
+        versionCode = 26
+        versionName = "4.3"
+        // Phones only; the text reader would otherwise be packed for emulators too.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Release signing key, read from keystore.properties (kept out of version control).
@@ -66,6 +68,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
+    // Reads the text in a photo on the phone itself.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")

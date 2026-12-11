@@ -113,7 +113,16 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     Modifier.padding(start = 72.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Choice("PIN", !settings.fingerFirst) { vm.prefs.save(settings.copy(fingerFirst = false)) }
+                    Choice("PIN", !settings.fingerFirst) {
+                        // Leaving fingerprint asks for it, or anyone could switch and make their own PIN.
+                        if (settings.fingerFirst && AppLock.hasBiometric(activity)) {
+                            AppLock.authenticateBiometric(activity, "Open Private with PIN", negative = "Cancel") {
+                                vm.prefs.save(vm.prefs.settings.value.copy(fingerFirst = false))
+                            }
+                        } else {
+                            vm.prefs.save(settings.copy(fingerFirst = false))
+                        }
+                    }
                     Choice("Fingerprint", settings.fingerFirst) {
                         if (AppLock.hasBiometric(activity)) {
                             vm.prefs.save(settings.copy(fingerFirst = true))

@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import android.content.Context
@@ -99,7 +100,11 @@ fun ConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm) } },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onConfirm() }) {
+                Text(confirm, color = if (confirm == "Delete") DeleteRed else Color.Unspecified)
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(cancel) } },
     )
 }

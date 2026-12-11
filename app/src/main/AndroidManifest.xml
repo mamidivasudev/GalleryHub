@@ -21,6 +21,11 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- The text reader asks for this only to send usage figures. Without it nothing can leave the phone. -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+
     <application
         android:name=".JunkSweepApplication"
         android:allowBackup="false"

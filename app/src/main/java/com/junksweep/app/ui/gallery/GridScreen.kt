@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -90,7 +91,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                 }
                 IconButton(onClick = { done() }) { Icon(Icons.Filled.Close, "Clear selection") }
             } else if (source == Source.Trash && items.isNotEmpty()) {
-                TextButton(onClick = { chosen = items.map { it.path }.toSet(); confirmDelete = true }) { Text("Empty") }
+                TextButton(onClick = { chosen = items.map { it.path }.toSet(); confirmDelete = true }) { Text("Empty", color = DeleteRed) }
             }
         }
         state.message?.let {
@@ -163,7 +164,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                         }
                     }
                     TextButton(onClick = { confirmDelete = true }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        Text("Delete", color = DeleteRed)
                     }
                 }
             }

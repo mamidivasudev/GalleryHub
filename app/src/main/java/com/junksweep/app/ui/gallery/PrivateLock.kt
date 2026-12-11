@@ -34,10 +34,10 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.biometric.BiometricPrompt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,8 +69,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.junksweep.app.gallery.GalleryViewModel
 import com.junksweep.app.ui.AppLock
 import com.junksweep.app.ui.theme.GlassCard
@@ -86,7 +84,10 @@ fun LockScreen(vm: GalleryViewModel, onUnlocked: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     // Also turned on by "Reset PIN"; the old PIN stays until the new one has been typed twice.
-    var creating by remember { mutableStateOf(!vm.prefs.hasPin) }
+    // With fingerprint chosen no PIN is needed: the fingerprint alone opens Private.
+    val fingerFirst = remember { vm.prefs.settings.value.fingerFirst }
+    val noPin = remember { !vm.prefs.hasPin }
+    var creating by remember { mutableStateOf(noPin && !(fingerFirst && AppLock.hasBiometric(activity))) }
     var resetting by remember { mutableStateOf(false) }
     var first by remember { mutableStateOf<String?>(null) }
     var pin by remember { mutableStateOf("") }
@@ -117,27 +118,39 @@ fun LockScreen(vm: GalleryViewModel, onUnlocked: () -> Unit) {
 
     // A fingerprint or face stands in for a PIN that already exists; the phone's own screen lock doesn't.
     val biometric = !creating && AppLock.hasBiometric(activity)
-    val face = biometric && activity.packageManager.hasSystemFeature("android.hardware.biometrics.face")
     // With fingerprint chosen, the PIN boxes stay away until it is cancelled or "Use PIN" is tapped.
-    val fingerFirst = remember { vm.prefs.settings.value.fingerFirst }
     var usePin by remember { mutableStateOf(!(fingerFirst && biometric)) }
     fun useBiometric() {
         keyboard?.hide()
-        AppLock.authenticateBiometric(activity, "Open Private", onFail = { usePin = true }, onSuccess = onUnlocked)
+        AppLock.authenticateBiometric(
+            activity,
+            "Open Private",
+            negative = if (noPin) "Cancel" else "Use PIN",
+            onFail = { code ->
+                // Closing the box leaves the fingerprint button; only "Use PIN" or an error brings the keypad.
+                // With no PIN there is no keypad to fall back to.
+                if (!noPin && code != BiometricPrompt.ERROR_USER_CANCELED && code != BiometricPrompt.ERROR_CANCELED) {
+                    usePin = true
+                }
+            },
+            onSuccess = onUnlocked,
+        )
     }
     var asked by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (!usePin && !asked) {
+    val focused = LocalWindowInfo.current.isWindowFocused
+    // Some phones cancel a fingerprint box that opens before the screen has focus, so wait for it.
+    LaunchedEffect(focused) {
+        if (focused && !usePin && !asked) {
             asked = true
             useBiometric()
         }
     }
     // The keypad can't open while the fingerprint box is up, so this runs again once it has gone.
-    val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused, usePin) { if (focused && usePin) showKeypad() }
     fun resetPin() {
         keyboard?.hide()
-        AppLock.authenticateBiometric(activity, "Reset PIN") {
+        val title = if (noPin) "Add a PIN" else "Reset PIN"
+        AppLock.authenticateBiometric(activity, title, negative = "Cancel") {
             creating = true
             resetting = true
             first = null
@@ -185,7 +198,12 @@ fun LockScreen(vm: GalleryViewModel, onUnlocked: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
                 if (creating) {
-                    Text("$MIN_PIN to $MAX_PIN digits", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(
+                        "$MIN_PIN to $MAX_PIN digits. Once it is set, your fingerprint works too.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                 }
                 if (usePin) {
                     BasicTextField(
@@ -233,26 +251,32 @@ fun LockScreen(vm: GalleryViewModel, onUnlocked: () -> Unit) {
                         Text(if (creating) "OK" else "Unlock", style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                if (biometric) {
-                    TextButton(onClick = ::resetPin) { Text("Reset PIN") }
-                    if (usePin) {
-                        Text("Or use", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
-                        Method("Fingerprint", Icons.Outlined.Fingerprint, ::useBiometric)
-                        if (face) Method("Face ID", Icons.Outlined.Face, ::useBiometric)
-                    }
-                    if (!usePin) TextButton(onClick = { usePin = true }) { Text("Use PIN instead") }
+                // One thing at a time: the fingerprint, or the PIN with the fingerprint as a small link.
+                if (biometric && !usePin) {
+                    Method("Touch to use fingerprint", Icons.Outlined.Fingerprint, ::useBiometric)
+                    // A new PIN asks for the fingerprint first, so nobody else can make one and walk in.
+                    if (noPin) TextButton(onClick = ::resetPin) { Text("Add a backup PIN") }
+                    else TextButton(onClick = { usePin = true }) { Text("Use PIN instead") }
                 }
-                GlassCard(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Info, null, tint = colors.primary)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            "Private files are hidden from the gallery and other apps' photo pickers. " +
-                                "They are not encrypted, so a file manager can still find them.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                if (biometric && usePin) {
+                    TextButton(onClick = ::useBiometric) {
+                        Icon(Icons.Outlined.Fingerprint, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Use fingerprint")
+                    }
+                    TextButton(onClick = ::resetPin) { Text("Forgot PIN?") }
+                }
+                if (creating) {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Info, null, tint = colors.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                "Private files are hidden from the gallery and other apps' photo pickers. " +
+                                    "They are not encrypted, so a file manager can still find them.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }

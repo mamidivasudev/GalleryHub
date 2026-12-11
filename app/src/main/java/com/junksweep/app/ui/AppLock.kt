@@ -96,7 +96,9 @@ object AppLock {
     fun authenticateBiometric(
         activity: FragmentActivity,
         title: String,
-        onFail: () -> Unit = {},
+        /** Told why, when the box closes without a match. */
+        onFail: (Int) -> Unit = {},
+        negative: String = "Use PIN",
         onSuccess: () -> Unit,
     ) {
         show(
@@ -104,7 +106,9 @@ object AppLock {
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setAllowedAuthenticators(BIOMETRIC_WEAK)
-                .setNegativeButtonText("Use PIN")
+                .setNegativeButtonText(negative)
+                // A face match opens straight away, without a second tap.
+                .setConfirmationRequired(false)
                 .build(),
             onSuccess,
             onFail,
@@ -115,9 +119,10 @@ object AppLock {
         activity: FragmentActivity,
         prompt: BiometricPrompt.PromptInfo,
         onSuccess: () -> Unit,
-        onFail: () -> Unit = {},
+        onFail: (Int) -> Unit = {},
     ) {
-        if (authenticating) return
+        // Android silently drops a request made now, which would leave the app waiting for ever.
+        if (activity.supportFragmentManager.isStateSaved) return
         authenticating = true
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -131,7 +136,7 @@ object AppLock {
                     errorCode == BiometricPrompt.ERROR_CANCELED ||
                     errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
                 if (!cancelled) Toast.makeText(activity, errString, Toast.LENGTH_SHORT).show()
-                onFail()
+                onFail(errorCode)
             }
         }
         BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback).authenticate(prompt)

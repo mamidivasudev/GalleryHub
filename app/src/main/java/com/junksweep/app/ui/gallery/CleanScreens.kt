@@ -1,5 +1,7 @@
 package com.junksweep.app.ui.gallery
 
+import androidx.compose.material3.ButtonDefaults
+import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,7 +101,7 @@ fun CleanScreen(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
             RowCard("Screenshots", total(Source.Screenshots), Icons.Filled.Screenshot, Color(0xFFFF9100)) {
                 vm.open(Route.Grid(Source.Screenshots))
             }
-            RowCard("Empty the recycle bin", total(Source.Trash), Icons.Filled.Delete, Color(0xFF00B8D4)) {
+            RowCard("Empty the recycle bin", total(Source.Trash), Icons.Filled.Delete, DeleteRed) {
                 vm.open(Route.Grid(Source.Trash))
             }
         }
@@ -244,7 +246,11 @@ fun SimilarScreen(vm: GalleryViewModel) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Switch(smartOn, { chosen = if (it) smart else emptySet() })
                     Text("Smart choice", Modifier.padding(start = 8.dp).weight(1f))
-                    Button(onClick = { confirm = true }, enabled = selected.isNotEmpty()) {
+                    Button(
+                        onClick = { confirm = true },
+                        enabled = selected.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(containerColor = DeleteRed, contentColor = Color.White),
+                    ) {
                         Text("Delete (${formatBytes(selected.sumOf { it.size })})")
                     }
                 }
@@ -284,7 +290,7 @@ fun OrganizeScreen(vm: GalleryViewModel) {
     Column(Modifier.fillMaxSize()) {
         TopRow("Quick organize", vm::back) {
             TextButton(onClick = { confirm = true }, enabled = toDelete.isNotEmpty()) {
-                Text("Delete ${toDelete.size}")
+                Text("Delete ${toDelete.size}", color = if (toDelete.isEmpty()) Color.Unspecified else DeleteRed)
             }
         }
         state.message?.let {
@@ -311,7 +317,7 @@ fun OrganizeScreen(vm: GalleryViewModel) {
                         reviewed = reviewed + current.path
                     },
                     modifier = Modifier.weight(1f),
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                ) { Text("Delete", color = DeleteRed) }
                 OutlinedButton(
                     onClick = { vm.toggleFavorite(listOf(current.path)) },
                     modifier = Modifier.weight(1f),

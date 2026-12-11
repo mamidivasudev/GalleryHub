@@ -215,6 +215,12 @@ fun HomeScreen(vm: GalleryViewModel) {
                 { query = it },
                 singleLine = true,
                 placeholder = { Text("Search photos and albums") },
+                trailingIcon = {
+                    IconButton(onClick = {
+                        searching = false
+                        query = ""
+                    }) { Icon(Icons.Filled.Close, "Close search") }
+                },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus),
             )
         }
@@ -539,7 +545,7 @@ private fun Shortcut(label: String, icon: ImageVector, color: Color, modifier: M
 
 @Composable
 private fun Cover(tile: Tile, modifier: Modifier) {
-    val shape = modifier.clip(RoundedCornerShape(14.dp))
+    val shape = modifier.clip(RoundedCornerShape(8.dp))
     if (tile.cover != null) {
         Thumbnail(tile.cover, shape)
     } else {
@@ -551,23 +557,24 @@ private fun Cover(tile: Tile, modifier: Modifier) {
 
 @Composable
 private fun AlbumCell(tile: Tile, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
+    // A clean square picture with the name underneath it, never on top.
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
         Cover(tile, Modifier.fillMaxWidth().aspectRatio(1f))
-        val style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
-        Box(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
-            // Holds room for a two-line name and the count, so the cards in a row stay level.
-            Text("\n\n", style = style)
-            Column {
-                Text(
-                    tile.name,
-                    style = style,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text("${tile.count}", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        val style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, lineHeight = 14.sp)
+        Text(
+            tile.name,
+            style = style,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
+        )
+        Text(
+            "${tile.count}",
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+        )
     }
 }
 
