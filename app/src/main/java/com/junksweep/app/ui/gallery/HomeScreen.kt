@@ -155,7 +155,7 @@ fun HomeScreen(vm: GalleryViewModel) {
         Box(Modifier.fillMaxWidth()) {
             Leaf(Modifier.align(Alignment.TopCenter).padding(start = 90.dp).size(96.dp, 56.dp))
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconTile(Icons.Filled.Image, Accent.Teal, size = 40.dp)
@@ -229,15 +229,15 @@ fun HomeScreen(vm: GalleryViewModel) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (listMode) 1 else settings.columns),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (query.isBlank()) {
                 item(key = "shortcuts", span = { GridItemSpan(maxLineSpan) }) {
                     // The five share the width, so all of them show without scrolling.
                     Row(
-                        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         val each = Modifier.weight(1f)
@@ -261,7 +261,7 @@ fun HomeScreen(vm: GalleryViewModel) {
                 item(key = "heading", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         if (settings.showAllFiles) "Photos" else "Albums",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -534,11 +534,11 @@ private fun Shortcut(label: String, icon: ImageVector, color: Color, modifier: M
             .background(tileBrush(color))
             .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(30.dp))
-        Spacer(Modifier.height(6.dp))
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(2.dp))
         Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
