@@ -64,6 +64,7 @@ data class GalleryState(
     val similar: List<List<MediaItem>>? = null,
     val similarProgress: String = "",
     val message: String? = null,
+    val recentClearedAt: Long = 0,
 ) {
     /** What the Images tab shows. Videos have their own tab. */
     val images: List<MediaItem> get() = items.filterNot { it.isVideo }
@@ -71,8 +72,8 @@ data class GalleryState(
     fun itemsFor(source: Source): List<MediaItem> = when (source) {
         Source.All -> images
         Source.Videos -> items.filter { it.isVideo }
-        Source.Recent -> (System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000).let { since ->
-            images.filter { it.modified >= since }
+        Source.Recent -> maxOf(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000, recentClearedAt).let { since ->
+            images.filter { it.modified > since }
         }
         Source.Favorites -> items.filter { it.path in favorites }
         Source.LargeVideos -> items.filter { it.isVideo && it.size >= LARGE_VIDEO_BYTES }
@@ -112,7 +113,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val private = HiddenStore(application, HiddenStore.PRIVATE)
 
     private val _state = MutableStateFlow(
-        GalleryState(favorites = prefs.favorites, createdAlbums = prefs.albums)
+        GalleryState(favorites = prefs.favorites, createdAlbums = prefs.albums, recentClearedAt = prefs.recentClearedAt)
     )
     val state = _state.asStateFlow()
 
@@ -146,6 +147,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     /** Back to the PIN screen, from wherever inside Private we were. */
     fun leavePrivate() {
         _stack.update { val at = it.indexOf(Route.Lock); if (at < 0) it else it.take(at + 1) }
+    }
+
+    /** Empties the Recent list. No file is touched; photos added from now on show up again. */
+    fun clearRecent() {
+        val now = System.currentTimeMillis()
+        prefs.recentClearedAt = now
+        _state.update { it.copy(recentClearedAt = now) }
     }
 
     fun refresh() {

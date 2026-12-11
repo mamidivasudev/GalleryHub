@@ -66,6 +66,11 @@ class GalleryPrefs private constructor(context: Context) {
         _settings.value = s
     }
 
+    /** Photos older than this are left out of Recent; set by its Clear button. */
+    var recentClearedAt: Long
+        get() = prefs.getLong("recentCleared", 0)
+        set(value) = prefs.edit().putLong("recentCleared", value).apply()
+
     var favorites: Set<String>
         get() = prefs.getStringSet("favorites", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit().putStringSet("favorites", value).apply()

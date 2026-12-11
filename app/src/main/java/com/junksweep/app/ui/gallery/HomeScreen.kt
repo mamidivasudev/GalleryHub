@@ -155,7 +155,7 @@ fun HomeScreen(vm: GalleryViewModel) {
         Box(Modifier.fillMaxWidth()) {
             Leaf(Modifier.align(Alignment.TopCenter).padding(start = 90.dp).size(96.dp, 56.dp))
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconTile(Icons.Filled.Image, Accent.Teal, size = 40.dp)
@@ -225,30 +225,36 @@ fun HomeScreen(vm: GalleryViewModel) {
             )
         }
 
+        // The shortcuts and the heading stay put; only what is under them scrolls.
+        if (query.isBlank()) {
+            // The five share the width, so all of them show without scrolling.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val each = Modifier.weight(1f)
+                Shortcut("Clean", Icons.Filled.CleaningServices, Accent.Teal, each) { vm.open(Route.Clean) }
+                Shortcut("Private", Icons.Filled.Lock, Accent.Purple, each) { vm.open(Route.Lock) }
+                Shortcut("Recent", Icons.Filled.History, Accent.Amber, each) { vm.open(Route.Grid(Source.Recent)) }
+                Shortcut("Bin", Icons.Outlined.Delete, Accent.Green, each) { vm.open(Route.Grid(Source.Trash)) }
+                Shortcut("Options", Icons.Filled.Tune, Accent.Pink, each) { menu = true }
+            }
+            Text(
+                if (settings.showAllFiles) "Photos" else "Albums",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+            )
+        }
+
         val listMode = settings.listView && !settings.showAllFiles && query.isBlank()
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (listMode) 1 else settings.columns),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (query.isBlank()) {
-                item(key = "shortcuts", span = { GridItemSpan(maxLineSpan) }) {
-                    // The five share the width, so all of them show without scrolling.
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val each = Modifier.weight(1f)
-                        Shortcut("Clean", Icons.Filled.CleaningServices, Accent.Teal, each) { vm.open(Route.Clean) }
-                        Shortcut("Private", Icons.Filled.Lock, Accent.Purple, each) { vm.open(Route.Lock) }
-                        Shortcut("Recent", Icons.Filled.History, Accent.Amber, each) { vm.open(Route.Grid(Source.Recent)) }
-                        Shortcut("Bin", Icons.Outlined.Delete, Accent.Green, each) { vm.open(Route.Grid(Source.Trash)) }
-                        Shortcut("Options", Icons.Filled.Tune, Accent.Pink, each) { menu = true }
-                    }
-                }
-            }
             state.message?.let { message ->
                 item(key = "message", span = { GridItemSpan(maxLineSpan) }) {
                     Text(message, color = MaterialTheme.colorScheme.primary)
@@ -256,15 +262,6 @@ fun HomeScreen(vm: GalleryViewModel) {
             }
             if (state.loading) {
                 item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Text("Loading photos…") }
-            }
-            if (query.isBlank()) {
-                item(key = "heading", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        if (settings.showAllFiles) "Photos" else "Albums",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
             }
             if (!settings.showAllFiles || query.isNotBlank()) {
                 items(tiles, key = { "a:${it.key}" }) { tile ->

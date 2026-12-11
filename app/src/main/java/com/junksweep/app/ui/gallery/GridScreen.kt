@@ -54,7 +54,9 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.prefs.settings.collectAsStateWithLifecycle()
-    val items = remember(state.items, state.trash, state.hidden, state.favorites, source) { state.itemsFor(source) }
+    val items = remember(state.items, state.trash, state.hidden, state.favorites, state.recentClearedAt, source) {
+        state.itemsFor(source)
+    }
     var chosen by rememberSaveable(stateSaver = listSaver<Set<String>, String>({ it.toList() }, { it.toSet() })) {
         mutableStateOf(emptySet<String>())
     }
@@ -64,6 +66,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
     val selecting = selected.isNotEmpty()
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmLock by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     var pickAlbum by remember { mutableStateOf(false) }
     var newAlbum by remember { mutableStateOf(false) }
 
@@ -90,6 +93,8 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                     Icon(Icons.Filled.SelectAll, "Select all")
                 }
                 IconButton(onClick = { done() }) { Icon(Icons.Filled.Close, "Clear selection") }
+            } else if (source == Source.Recent && items.isNotEmpty()) {
+                TextButton(onClick = { confirmClear = true }) { Text("Clear") }
             } else if (source == Source.Trash && items.isNotEmpty()) {
                 TextButton(onClick = { chosen = items.map { it.path }.toSet(); confirmDelete = true }) { Text("Empty", color = DeleteRed) }
             }
@@ -171,6 +176,15 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
         }
     }
 
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Clear recent?",
+            text = "This only empties the Recent list. Your photos are not deleted.",
+            confirm = "Clear",
+            onConfirm = vm::clearRecent,
+            onDismiss = { confirmClear = false },
+        )
+    }
     if (confirmLock) {
         LockDialog(paths.size, onYes = { vm.hide(paths); done() }, onDismiss = { confirmLock = false })
     }

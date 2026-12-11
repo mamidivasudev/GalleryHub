@@ -14,8 +14,8 @@ android {
         applicationId = "com.junksweep.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "4.4"
+        versionCode = 29
+        versionName = "4.6"
         // Phones only; the text reader would otherwise be packed for emulators too.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
