@@ -70,7 +70,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.prefs.settings.collectAsStateWithLifecycle()
     val items = remember(
-        state.items, state.trash, state.hidden, state.favorites, state.recentClearedAt, state.hiddenAlbums, source,
+        state.items, state.trash, state.hidden, state.favorites, state.recentClearedAt, state.hiddenAlbums, state.dotFiles, source,
     ) { state.itemsFor(source) }
     // The bin and Private have no dates worth grouping by, and large videos are listed by size.
     val dated = source != Source.Trash && source != Source.Private && source != Source.LargeVideos

@@ -138,7 +138,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.prefs.settings.collectAsStateWithLifecycle()
-    val items = remember(state.items, state.trash, state.hidden, state.favorites, state.hiddenAlbums, source) {
+    val items = remember(state.items, state.trash, state.hidden, state.favorites, state.hiddenAlbums, state.dotFiles, source) {
         state.itemsFor(source)
     }
     if (items.isEmpty()) {

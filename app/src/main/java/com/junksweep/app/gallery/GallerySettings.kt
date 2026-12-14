@@ -31,6 +31,8 @@ data class Settings(
     val groupBy: GroupBy = GroupBy.DAY,
     /** False until the first-use demo has been closed. */
     val demoSeen: Boolean = false,
+    /** Also list what a file manager would call hidden files. */
+    val showHidden: Boolean = false,
 )
 
 class GalleryPrefs private constructor(context: Context) {
@@ -54,6 +56,7 @@ class GalleryPrefs private constructor(context: Context) {
         sort = AlbumSort.entries.getOrElse(prefs.getInt("sort", 0)) { AlbumSort.RECENT },
         groupBy = GroupBy.entries.getOrElse(prefs.getInt("group", 0)) { GroupBy.DAY },
         demoSeen = prefs.getBoolean("demoSeen", false),
+        showHidden = prefs.getBoolean("hiddenFiles", false),
     )
 
     fun save(s: Settings) {
@@ -71,6 +74,7 @@ class GalleryPrefs private constructor(context: Context) {
             putInt("sort", s.sort.ordinal)
             putInt("group", s.groupBy.ordinal)
             putBoolean("demoSeen", s.demoSeen)
+            putBoolean("hiddenFiles", s.showHidden)
         }.apply()
         _settings.value = s
     }

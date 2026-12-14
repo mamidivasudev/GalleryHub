@@ -68,9 +68,17 @@ data class GalleryState(
     val recentClearedAt: Long = 0,
     val hiddenAlbums: Set<String> = emptySet(),
     val covers: Map<String, String> = emptyMap(),
+    /** Hidden files, when the setting shows them. Kept apart so they don't flood All photos or Recent. */
+    val dotFiles: List<MediaItem> = emptyList(),
 ) {
     /** What the Images tab shows. Videos have their own tab. */
     val images: List<MediaItem> get() = items.filterNot { it.isVideo }
+
+    /** What albums are made of: the Images tab's photos, plus those in hidden folders. */
+    val folderImages: List<MediaItem> get() = withDotFiles(images) { !it.isVideo }
+
+    private fun withDotFiles(list: List<MediaItem>, keep: (MediaItem) -> Boolean): List<MediaItem> =
+        if (dotFiles.isEmpty()) list else (list + dotFiles.filter(keep)).sortedByDescending { it.date }
 
     /** Everything outside the hidden albums. */
     private val shown: List<MediaItem>
@@ -78,18 +86,18 @@ data class GalleryState(
 
     fun itemsFor(source: Source): List<MediaItem> = when (source) {
         Source.All -> shown.filterNot { it.isVideo }
-        Source.Videos -> shown.filter { it.isVideo }
+        Source.Videos -> withDotFiles(shown.filter { it.isVideo }) { it.isVideo && it.folder !in hiddenAlbums }
         Source.Recent -> maxOf(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000, recentClearedAt).let { since ->
             shown.filter { !it.isVideo && it.modified > since }
         }
-        Source.Favorites -> items.filter { it.path in favorites }
+        Source.Favorites -> withDotFiles(items.filter { it.path in favorites }) { it.path in favorites }
         Source.LargeVideos -> items.filter { it.isVideo && it.size >= LARGE_VIDEO_BYTES }
             .sortedByDescending { it.size }
         Source.Screenshots -> items.filter { it.isScreenshot() }
         Source.Trash -> trash
         Source.Private -> hidden
-        is Source.Folder -> images.filter { it.folder == source.path }
-        is Source.Pinned -> items.filter { it.folder == source.path }
+        is Source.Folder -> folderImages.filter { it.folder == source.path }
+        is Source.Pinned -> withDotFiles(items.filter { it.folder == source.path }) { it.folder == source.path }
     }
 
     fun albums(sort: AlbumSort, from: List<MediaItem> = items): List<Album> {
@@ -192,12 +200,21 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val items = MediaRepository.load(getApplication())
                 val (t, h) = withContext(Dispatchers.IO) { trash.list() to private.list() }
                 _state.update { it.copy(loading = false, items = items, trash = t, hidden = h) }
+                // Walking the storage takes longer, so the gallery is already on screen by then.
+                val dot = if (prefs.settings.value.showHidden) DotFiles.load(getApplication()) else emptyList()
+                // The setting may have been turned off while the storage was being walked.
+                _state.update { it.copy(dotFiles = if (prefs.settings.value.showHidden) dot else emptyList()) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, message = "Couldn't load photos: ${e.message}") }
             }
         }
+    }
+
+    fun setShowHidden(show: Boolean) {
+        prefs.save(prefs.settings.value.copy(showHidden = show))
+        refresh()
     }
 
     fun toggleFavorite(paths: Collection<String>) {
@@ -209,7 +226,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     /** Deletes, or moves to the recycle bin when that setting is on. */
     fun delete(paths: List<String>) = change {
-        val total = _state.value.items.filter { it.path in paths }.sumOf { it.size }
+        val total = _state.value.run { items + dotFiles }.filter { it.path in paths }.sumOf { it.size }
         if (prefs.settings.value.useRecycleBin) {
             val moved = trash.add(paths)
             forget(moved)
@@ -254,8 +271,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             if (undo.favorite) prefs.favorites = prefs.favorites + path
             val bin = withContext(Dispatchers.IO) { trash.list() }
             _state.update { s ->
+                val back = undo.item.copy(path = path)
+                // It was not in the main list if it is a hidden file.
+                if (undo.index < 0) {
+                    val dot = (s.dotFiles.filterNot { it.path == path } + back).sortedByDescending { it.date }
+                    return@update s.copy(dotFiles = dot, trash = bin, favorites = prefs.favorites, restored = path)
+                }
                 val items = s.items.filterNot { it.path == path }.toMutableList()
-                items.add(undo.index.coerceIn(0, items.size), undo.item.copy(path = path))
+                items.add(undo.index.coerceIn(0, items.size), back)
                 s.copy(items = items, trash = bin, favorites = prefs.favorites, restored = path)
             }
         }
@@ -311,7 +334,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 if (path in prefs.favorites) prefs.favorites = prefs.favorites - path + target.path
             }
         }
-        if (changed.isNotEmpty()) {
+        val wasHidden = _state.value.dotFiles.any { it.path in changed }
+        // A file leaving a hidden folder is only listed again by reloading.
+        if (wasHidden) {
+            _state.update { s -> s.copy(dotFiles = s.dotFiles.filterNot { it.path in changed }) }
+            scanThenRefresh(*changed.toTypedArray())
+        } else if (changed.isNotEmpty()) {
             MediaScannerConnection.scanFile(getApplication(), changed.toTypedArray(), null, null)
         }
         // Show the result right away; the media database catches up a moment later.
@@ -423,6 +451,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _state.update { s ->
             s.copy(
                 items = s.items.filterNot { it.path in gone },
+                dotFiles = s.dotFiles.filterNot { it.path in gone },
                 similar = s.similar?.map { set -> set.filterNot { it.path in gone } }?.filter { it.size > 1 },
                 favorites = prefs.favorites,
             )

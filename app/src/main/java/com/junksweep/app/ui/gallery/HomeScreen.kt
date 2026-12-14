@@ -108,8 +108,8 @@ fun HomeScreen(vm: GalleryViewModel) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val albums = remember(state.items, state.createdAlbums, state.hiddenAlbums, settings.sort) {
-        state.albums(settings.sort, state.images).filterNot { it.path in state.hiddenAlbums }
+    val albums = remember(state.items, state.dotFiles, state.createdAlbums, state.hiddenAlbums, settings.sort) {
+        state.albums(settings.sort, state.folderImages).filterNot { it.path in state.hiddenAlbums }
     }
     val all = remember(state.items, state.hiddenAlbums) { state.itemsFor(Source.All) }
     // The album that was long-pressed, and the one a cover is being chosen for.
@@ -309,7 +309,7 @@ fun HomeScreen(vm: GalleryViewModel) {
         ) { albumMenu = null }
     }
     coverFor?.let { folder ->
-        CoverDialog(state.images.filter { it.folder == folder }, { vm.setCover(folder, it.path) }) { coverFor = null }
+        CoverDialog(state.folderImages.filter { it.folder == folder }, { vm.setCover(folder, it.path) }) { coverFor = null }
     }
 }
 

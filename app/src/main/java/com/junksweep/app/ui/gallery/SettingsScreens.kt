@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.ViewColumn
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -192,6 +193,11 @@ fun SettingsScreen(vm: GalleryViewModel) {
                         }
                     }
                 }
+                Line()
+                Toggle(
+                    "Show hidden files", "Photos in hidden folders appear in Albums and Videos",
+                    Icons.Outlined.Visibility, Accent.Red, settings.showHidden, vm::setShowHidden,
+                )
             }
             Group(
                 "Albums", "New album, bottom bar folders, hidden albums",
