@@ -38,9 +38,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,10 +117,6 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                     Icon(Icons.Filled.SelectAll, "Select all")
                 }
                 IconButton(onClick = { done() }) { Icon(Icons.Filled.Close, "Clear selection") }
-            } else if (source == Source.Recent && items.isNotEmpty()) {
-                TextButton(onClick = { confirmClear = true }) { Text("Clear") }
-            } else if (source == Source.Trash && items.isNotEmpty()) {
-                TextButton(onClick = { chosen = items.map { it.path }.toSet(); confirmDelete = true }) { Text("Empty", color = DeleteRed) }
             }
         }
         state.message?.let {
@@ -132,14 +128,19 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
             }
         } else {
             val gridState = rememberLazyGridState()
-            FastScroll(gridState, rows, dated, Modifier.weight(1f).fillMaxWidth()) {
+            // Recent and the bin have a button floating at the bottom right, within reach of a thumb.
+            val floating = !selecting && (source == Source.Recent || source == Source.Trash)
+            val under = if (floating) 88.dp else 0.dp
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            FastScroll(gridState, rows, dated, Modifier.fillMaxSize(), bottomInset = under) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(settings.columns),
                 state = gridState,
                 // Long-press, then slide across pictures to select them all.
                 modifier = Modifier.fillMaxSize()
                     .dragToSelect(gridState, items.map { it.path }, chosen) { chosen = it },
-                contentPadding = PaddingValues(2.dp),
+                // The extra space lets the last row scroll clear of the floating button.
+                contentPadding = PaddingValues(start = 2.dp, top = 2.dp, end = 2.dp, bottom = under + 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -188,6 +189,25 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                         }
                     }
                 }
+            }
+            }
+            if (floating) {
+                val bin = source == Source.Trash
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (bin) {
+                            chosen = items.map { it.path }.toSet()
+                            confirmDelete = true
+                        } else {
+                            confirmClear = true
+                        }
+                    },
+                    icon = { Icon(if (bin) Icons.Outlined.Delete else Icons.Filled.Close, null) },
+                    text = { Text(if (bin) "Empty bin" else "Clear") },
+                    containerColor = if (bin) DeleteRed else MaterialTheme.colorScheme.primary,
+                    contentColor = if (bin) Color.White else MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
             }
             }
         }
