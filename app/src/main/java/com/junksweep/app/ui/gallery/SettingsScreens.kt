@@ -1,12 +1,13 @@
 package com.junksweep.app.ui.gallery
 
-import com.junksweep.app.gallery.folderName
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Collections
@@ -60,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +82,7 @@ import com.junksweep.app.gallery.GalleryViewModel
 import com.junksweep.app.gallery.GroupBy
 import com.junksweep.app.gallery.MAX_PINNED
 import com.junksweep.app.gallery.ResumeMode
+import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.AppLock
 import com.junksweep.app.ui.theme.Accent
 import com.junksweep.app.ui.theme.Choice
@@ -91,6 +96,8 @@ import java.io.File
 @Composable
 fun SettingsScreen(vm: GalleryViewModel) {
     val settings by vm.prefs.settings.collectAsStateWithLifecycle()
+    // The one section that is open; all are closed to begin with.
+    var open by rememberSaveable { mutableStateOf("") }
     var resumeMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var nameDialog by remember { mutableStateOf(false) }
@@ -137,8 +144,10 @@ fun SettingsScreen(vm: GalleryViewModel) {
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Section("View", Icons.Outlined.GridView, MaterialTheme.colorScheme.primary)
-            GlassCard(Modifier.fillMaxWidth()) {
+            Group(
+                "View", "Grid or list, columns, date groups, sorting",
+                Icons.Outlined.GridView, Accent.Amber, open, { open = it },
+            ) {
                 OptionRow("Albums shown as", "A grid of pictures, or a list", Icons.Outlined.GridView, Accent.Amber, trailing = {})
                 ChoiceRow {
                     Choice("Grid", !settings.listView, Icons.Outlined.GridView) {
@@ -184,8 +193,10 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     }
                 }
             }
-            Section("Albums", Icons.Outlined.Collections, MaterialTheme.colorScheme.primary)
-            GlassCard(Modifier.fillMaxWidth()) {
+            Group(
+                "Albums", "New album, bottom bar folders, hidden albums",
+                Icons.Outlined.Collections, Accent.Green, open, { open = it },
+            ) {
                 OptionRow("Create a new album", "Group your photos and videos", Icons.Outlined.Add, Accent.Green, {
                     nameDialog = true
                 })
@@ -201,8 +212,10 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     )
                 }
             }
-            Section("Privacy", Icons.Outlined.Shield, MaterialTheme.colorScheme.primary)
-            GlassCard(Modifier.fillMaxWidth()) {
+            Group(
+                "Privacy", "App lock and the Private folder",
+                Icons.Outlined.Shield, Accent.Purple, open, { open = it },
+            ) {
                 Toggle(
                     "App lock", "Ask for your fingerprint or screen lock to open this gallery",
                     Icons.Outlined.Lock, Accent.Purple, settings.appLock, ::lock,
@@ -237,8 +250,10 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     }
                 }
             }
-            Section("Videos", Icons.Outlined.PlayCircle, MaterialTheme.colorScheme.primary)
-            GlassCard(Modifier.fillMaxWidth()) {
+            Group(
+                "Videos", "Autoplay and resume",
+                Icons.Outlined.PlayCircle, Accent.Blue, open, { open = it },
+            ) {
                 Toggle(
                     "Play instantly", "Videos play when opened, without tapping Play",
                     Icons.Outlined.PlayArrow, Accent.Blue, settings.playInstantly,
@@ -264,15 +279,16 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     }
                 }
             }
-            Section("General", Icons.Outlined.Settings, MaterialTheme.colorScheme.primary)
-            GlassCard(Modifier.fillMaxWidth()) {
+            Group(
+                "General", "Recycle bin and dark mode",
+                Icons.Outlined.Settings, Accent.Teal, open, { open = it },
+            ) {
                 Toggle(
                     "Move to recycle bin instead of permanently deleting",
                     "Deleted photos can be restored until you empty the bin",
                     Icons.Outlined.Delete, Accent.Amber, settings.useRecycleBin,
                 ) { vm.prefs.save(settings.copy(useRecycleBin = it)) }
-            }
-            GlassCard(Modifier.fillMaxWidth()) {
+                Line()
                 Toggle(
                     "Dark mode", "Use a dark theme for a comfortable view",
                     Icons.Outlined.DarkMode, Accent.Blue, settings.darkMode ?: true,
@@ -438,15 +454,31 @@ private fun ChoiceRow(content: @Composable () -> Unit) {
 @Composable
 private fun Line() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+/** A heading that shows its settings when tapped. Opening one closes the others. */
 @Composable
-private fun Section(title: String, icon: ImageVector, color: Color) {
-    Row(
-        Modifier.padding(start = 4.dp, top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+private fun Group(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    color: Color,
+    open: String,
+    onOpen: (String) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val expanded = open == title
+    val toggle = { onOpen(if (expanded) "" else title) }
+    GlassCard(Modifier.fillMaxWidth().animateContentSize()) {
+        OptionRow(title, summary, icon, color, toggle) {
+            Icon(
+                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                if (expanded) "Close" else "Open",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (expanded) {
+            Line()
+            content()
+        }
     }
 }
 
