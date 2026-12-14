@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
@@ -91,6 +92,9 @@ fun CleanScreen(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
                     "Quick organize", "Keep or delete, one by one", Icons.Filled.Collections,
                     Color(0xFF6C4DFF), Modifier.weight(1f),
                 ) { vm.open(Route.Organize) }
+            }
+            RowCard("Storage breakdown", "See what is using space", Icons.Filled.PieChart, Color(0xFF00ACC1)) {
+                vm.open(Route.Storage)
             }
             RowCard("Similar photos", "Find look-alike shots", Icons.Filled.Image, Color(0xFF2979FF)) {
                 vm.open(Route.Similar)

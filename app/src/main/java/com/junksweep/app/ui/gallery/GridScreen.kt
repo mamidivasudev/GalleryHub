@@ -18,12 +18,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,19 +55,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junksweep.app.gallery.GalleryViewModel
+import com.junksweep.app.gallery.GroupBy
+import com.junksweep.app.gallery.MediaItem
 import com.junksweep.app.gallery.Route
 import com.junksweep.app.gallery.Source
 import com.junksweep.app.util.formatBytes
 import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun GridScreen(vm: GalleryViewModel, source: Source) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.prefs.settings.collectAsStateWithLifecycle()
-    val items = remember(state.items, state.trash, state.hidden, state.favorites, state.recentClearedAt, source) {
-        state.itemsFor(source)
-    }
+    val items = remember(
+        state.items, state.trash, state.hidden, state.favorites, state.recentClearedAt, state.hiddenAlbums, source,
+    ) { state.itemsFor(source) }
+    // The bin and Private have no dates worth grouping by, and large videos are listed by size.
+    val dated = source != Source.Trash && source != Source.Private && source != Source.LargeVideos
+    val groupBy = if (dated) settings.groupBy else GroupBy.NONE
+    val rows = remember(items, groupBy) { timeline(items, groupBy) }
     var chosen by rememberSaveable(stateSaver = listSaver<Set<String>, String>({ it.toList() }, { it.toSet() })) {
         mutableStateOf(emptySet<String>())
     }
@@ -73,6 +91,11 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
     BackHandler(enabled = selecting) { chosen = emptySet() }
     // As the root of the Favorites tab there is nowhere to go back to.
     val isRoot = vm.stack.collectAsStateWithLifecycle().value.size == 1
+
+    val scope = rememberCoroutineScope()
+    fun shareWithoutLocation(photos: List<MediaItem>) {
+        scope.launch { PrivateShare.share(context, photos) }
+    }
 
     fun done() {
         chosen = emptySet()
@@ -108,17 +131,28 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
             }
         } else {
             val gridState = rememberLazyGridState()
+            FastScroll(gridState, rows, dated, Modifier.weight(1f).fillMaxWidth()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(settings.columns),
                 state = gridState,
                 // Long-press, then slide across pictures to select them all.
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier.fillMaxSize()
                     .dragToSelect(gridState, items.map { it.path }, chosen) { chosen = it },
                 contentPadding = PaddingValues(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(items, key = { it.path }) { item ->
+                items(
+                    rows,
+                    key = { it.key },
+                    span = { GridItemSpan(if (it is Timeline.Heading) maxLineSpan else 1) },
+                    contentType = { it is Timeline.Heading },
+                ) { row ->
+                    if (row is Timeline.Heading) {
+                        DateHeading(row.label)
+                        return@items
+                    }
+                    val item = (row as Timeline.Photo).item
                     val ticked = item.path in chosen
                     Box(
                         // Long presses are handled by the grid, so a drag can follow one.
@@ -154,23 +188,37 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                     }
                 }
             }
+            }
         }
         if (selecting) {
             Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    val each = Modifier.weight(1f)
                     when (source) {
-                        Source.Trash -> TextButton(onClick = { vm.restoreFromTrash(paths); done() }) { Text("Restore") }
-                        Source.Private -> TextButton(onClick = { vm.unhide(paths); done() }) { Text("Unlock") }
+                        Source.Trash -> Action("Restore", Icons.Outlined.RestoreFromTrash, each) {
+                            vm.restoreFromTrash(paths)
+                            done()
+                        }
+
+                        Source.Private -> Action("Unlock", Icons.Outlined.LockOpen, each) {
+                            vm.unhide(paths)
+                            done()
+                        }
+
                         else -> {
-                            TextButton(onClick = { share(context, selected) }) { Text("Share") }
-                            TextButton(onClick = { vm.toggleFavorite(paths); done() }) { Text("Favorite") }
-                            TextButton(onClick = { pickAlbum = true }) { Text("Move") }
-                            TextButton(onClick = { confirmLock = true }) { Text("Lock") }
+                            Action("Share", Icons.Outlined.Share, each) { share(context, selected) }
+                            if (selected.none { it.isVideo }) {
+                                Action("No location", Icons.Outlined.LocationOff, each) { shareWithoutLocation(selected) }
+                            }
+                            Action("Favorite", Icons.Outlined.FavoriteBorder, each) {
+                                vm.toggleFavorite(paths)
+                                done()
+                            }
+                            Action("Move", Icons.AutoMirrored.Outlined.DriveFileMove, each) { pickAlbum = true }
+                            Action("Lock", Icons.Outlined.Lock, each) { confirmLock = true }
                         }
                     }
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Text("Delete", color = DeleteRed)
-                    }
+                    Action("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
                 }
             }
         }
@@ -211,7 +259,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
         ChoiceDialog(
             "Move to album",
             folders,
-            { if (it.isEmpty()) "+ New album" else "${File(it).name}  (${File(it).parentFile?.name})" },
+            { if (it.isEmpty()) "+ New album" else "${File(it).name}  (${placeOf(it)})" },
             { if (it.isEmpty()) newAlbum = true else moveTo(it) },
         ) { pickAlbum = false }
     }
@@ -221,5 +269,24 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
             if (dir == null) Toast.makeText(context, "That name can't be used", Toast.LENGTH_SHORT).show()
             else moveTo(dir.path)
         }) { newAlbum = false }
+    }
+}
+
+/** One button of the selection bar: an icon with its name under it. */
+@Composable
+private fun Action(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier.clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // The name below says what it is, so the icon needs no description of its own.
+        Icon(icon, null, tint = tint)
+        Text(label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }

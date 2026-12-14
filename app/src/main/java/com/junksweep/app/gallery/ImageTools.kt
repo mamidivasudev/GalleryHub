@@ -55,7 +55,7 @@ object ImageTools {
     }
 
     /** Decodes with the longest side no larger than [side], applying the camera's rotation tag. */
-    private fun decodeUpright(path: String, side: Int): Bitmap {
+    fun decodeUpright(path: String, side: Int): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         val longSide = max(bounds.outWidth, bounds.outHeight)
@@ -89,6 +89,6 @@ object ImageTools {
         )
     }
 
-    private const val MAX_SIDE = 4096
+    const val MAX_SIDE = 4096
     private const val PDF_SIDE = 2000
 }

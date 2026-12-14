@@ -49,10 +49,12 @@ fun Modifier.dragToSelect(
     fun indexAt(point: Offset): Int? {
         // Item positions are measured from after the top padding.
         val y = point.y + grid.layoutInfo.viewportStartOffset
-        return grid.layoutInfo.visibleItemsInfo.firstOrNull {
+        val key = grid.layoutInfo.visibleItemsInfo.firstOrNull {
             point.x >= it.offset.x && point.x < it.offset.x + it.size.width &&
                 y >= it.offset.y && y < it.offset.y + it.size.height
-        }?.index
+        }?.key
+        // Looked up by key, as date headings also take up places in the grid.
+        return currentPaths.indexOf(key).takeIf { it >= 0 }
     }
 
     fun extend() {

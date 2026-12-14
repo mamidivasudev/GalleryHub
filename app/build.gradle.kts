@@ -63,6 +63,7 @@ dependencies {
     implementation(composeBom)
 
     implementation("androidx.print:print:1.0.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.appcompat:appcompat:1.7.0")

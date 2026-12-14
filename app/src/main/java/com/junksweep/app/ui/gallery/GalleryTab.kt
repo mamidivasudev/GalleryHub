@@ -77,6 +77,7 @@ fun GalleryTab(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
                 Route.Similar -> SimilarScreen(vm)
                 Route.Organize -> OrganizeScreen(vm)
                 Route.Settings -> SettingsScreen(vm)
+                Route.Storage -> StorageScreen(vm)
                 Route.Lock ->
                     if (unlocked) GridScreen(vm, Source.Private)
                     else LockScreen(vm) { unlocked = true }

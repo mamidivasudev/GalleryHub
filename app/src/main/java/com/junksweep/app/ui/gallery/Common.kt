@@ -5,10 +5,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import android.content.Context
 import android.content.Intent
+import android.os.Environment
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,6 +115,28 @@ fun ConfirmDialog(
     )
 }
 
+/** A grid of an album's pictures to pick its cover from. */
+@Composable
+fun CoverDialog(items: List<MediaItem>, onPick: (MediaItem) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose a cover") },
+        text = {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.heightIn(max = 360.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(items, key = { it.path }) { item ->
+                    Thumbnail(item, Modifier.aspectRatio(1f).clickable { onDismiss(); onPick(item) })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 /** Asked before anything is moved into Private. */
 @Composable
 fun LockDialog(count: Int, onYes: () -> Unit, onDismiss: () -> Unit) {
@@ -164,6 +192,12 @@ fun <T> ChoiceDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** The name of the folder that [path] sits in, shown to tell apart albums with the same name. */
+fun placeOf(path: String): String {
+    val parent = File(path).parentFile
+    return if (parent == Environment.getExternalStorageDirectory()) "Internal storage" else parent?.name.orEmpty()
 }
 
 fun titleOf(source: Source): String = when (source) {

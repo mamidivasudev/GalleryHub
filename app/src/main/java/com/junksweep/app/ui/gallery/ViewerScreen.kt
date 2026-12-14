@@ -1,6 +1,7 @@
 package com.junksweep.app.ui.gallery
 
 import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.TextFields
 import com.junksweep.app.ui.theme.DeleteRed
 import android.view.WindowManager
@@ -119,7 +120,6 @@ import com.junksweep.app.util.formatBytes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
-import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -137,7 +137,9 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.prefs.settings.collectAsStateWithLifecycle()
-    val items = remember(state.items, state.trash, state.hidden, state.favorites, source) { state.itemsFor(source) }
+    val items = remember(state.items, state.trash, state.hidden, state.favorites, state.hiddenAlbums, source) {
+        state.itemsFor(source)
+    }
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { vm.back() }
         return
@@ -315,6 +317,9 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
             if (!hiddenSource) {
                 entry("Rename", Icons.Outlined.DriveFileRenameOutline) { rename = true }
                 if (!item.isVideo) {
+                    entry("Share without location", Icons.Outlined.LocationOff) {
+                        scope.launch { PrivateShare.share(context, listOf(item)) }
+                    }
                     entry("Extract text", Icons.Outlined.TextFields) { textFrom = item.path }
                     entry("Google Lens", Icons.Outlined.ImageSearch) { lens(context, item) }
                     entry("Set as", Icons.Outlined.Wallpaper) { setAs(context, item) }
@@ -429,8 +434,8 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
                     }
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                        Text(dayOf(item.modified), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        Text(timeOf(item.modified), color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text(dayOf(item.date), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Text(timeOf(item.date), color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     // A photo has these at the bottom, within reach of one thumb.
                     if (item.isVideo) {
@@ -581,20 +586,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
             onDismiss = { confirmDelete = false },
         )
     }
-    if (info) {
-        AlertDialog(
-            onDismissRequest = { info = false },
-            title = { Text(item.name) },
-            text = {
-                Text(
-                    "Size: ${formatBytes(item.size)}\n" +
-                        "Date: ${DateFormat.getDateTimeInstance().format(Date(item.modified))}\n" +
-                        "Folder: ${item.folder}"
-                )
-            },
-            confirmButton = { TextButton(onClick = { info = false }) { Text("Close") } },
-        )
-    }
+    if (info) DetailsDialog(item) { info = false }
     if (rename) {
         val file = File(item.path)
         var name by remember(item.path) { mutableStateOf(file.nameWithoutExtension) }
@@ -622,7 +614,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
         ChoiceDialog(
             if (action == AlbumAction.COPY) "Copy to album" else "Move to album",
             folders,
-            { if (it.isEmpty()) "+ New album" else "${File(it).name}  (${File(it).parentFile?.name})" },
+            { if (it.isEmpty()) "+ New album" else "${File(it).name}  (${placeOf(it)})" },
             { if (it.isEmpty()) newAlbumFor = action else apply(action, it) },
         ) { albumAction = null }
     }

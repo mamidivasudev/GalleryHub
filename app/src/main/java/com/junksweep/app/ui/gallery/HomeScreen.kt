@@ -35,6 +35,12 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.VisibilityOff
+import com.junksweep.app.gallery.GroupBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,6 +121,8 @@ private data class Tile(
     val cover: MediaItem?,
     val icon: ImageVector,
     val route: Route,
+    /** Set for real albums, which have a long-press menu. */
+    val folder: String? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,14 +138,22 @@ fun HomeScreen(vm: GalleryViewModel) {
     var nameDialog by remember { mutableStateOf(false) }
     var tabsDialog by remember { mutableStateOf(false) }
 
-    val albums = remember(state.items, state.createdAlbums, settings.sort) { state.albums(settings.sort, state.images) }
+    val albums = remember(state.items, state.createdAlbums, state.hiddenAlbums, settings.sort) {
+        state.albums(settings.sort, state.images).filterNot { it.path in state.hiddenAlbums }
+    }
+    val all = remember(state.items, state.hiddenAlbums) { state.itemsFor(Source.All) }
+    // The album that was long-pressed, and the one a cover is being chosen for.
+    var albumMenu by remember { mutableStateOf<String?>(null) }
+    var coverFor by remember { mutableStateOf<String?>(null) }
+    var hiddenList by remember { mutableStateOf(false) }
     val favorites = state.itemsFor(Source.Favorites)
     val tiles = buildList {
         albums.forEach {
             add(
                 Tile(
-                    it.path, it.name, it.items.size, it.items.firstOrNull(),
-                    Icons.Outlined.Collections, Route.Grid(Source.Folder(it.path)),
+                    it.path, it.name, it.items.size,
+                    it.items.firstOrNull { item -> item.path == state.covers[it.path] } ?: it.items.firstOrNull(),
+                    Icons.Outlined.Collections, Route.Grid(Source.Folder(it.path)), folder = it.path,
                 )
             )
         }
@@ -146,8 +162,8 @@ fun HomeScreen(vm: GalleryViewModel) {
     }.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
 
     val files = when {
-        query.isNotBlank() -> state.images.filter { it.name.contains(query.trim(), ignoreCase = true) }.take(300)
-        settings.showAllFiles -> state.images
+        query.isNotBlank() -> all.filter { it.name.contains(query.trim(), ignoreCase = true) }.take(300)
+        settings.showAllFiles -> all
         else -> emptyList()
     }
 
@@ -248,7 +264,14 @@ fun HomeScreen(vm: GalleryViewModel) {
         }
 
         val listMode = settings.listView && !settings.showAllFiles && query.isBlank()
+        val grouped = settings.showAllFiles && query.isBlank()
+        val rows = remember(files, settings.groupBy, grouped) {
+            timeline(files, if (grouped) settings.groupBy else GroupBy.NONE)
+        }
+        val gridState = rememberLazyGridState()
+        FastScroll(gridState, rows, grouped, Modifier.fillMaxSize()) {
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(if (listMode) 1 else settings.columns),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
@@ -265,8 +288,9 @@ fun HomeScreen(vm: GalleryViewModel) {
             }
             if (!settings.showAllFiles || query.isNotBlank()) {
                 items(tiles, key = { "a:${it.key}" }) { tile ->
-                    if (listMode) AlbumRow(tile) { vm.open(tile.route) }
-                    else AlbumCell(tile) { vm.open(tile.route) }
+                    val hold = tile.folder?.let { folder -> { albumMenu = folder } }
+                    if (listMode) AlbumRow(tile, hold) { vm.open(tile.route) }
+                    else AlbumCell(tile, hold) { vm.open(tile.route) }
                 }
             }
             if (files.isNotEmpty()) {
@@ -275,15 +299,57 @@ fun HomeScreen(vm: GalleryViewModel) {
                         Text("Photos", style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                items(files, key = { it.path }) { item ->
-                    Thumbnail(
-                        item,
-                        Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
-                            .clickable { vm.open(Route.Viewer(Source.All, item.path)) },
-                    )
+                items(
+                    rows,
+                    key = { it.key },
+                    span = { GridItemSpan(if (it is Timeline.Heading) maxLineSpan else 1) },
+                    contentType = { it is Timeline.Heading },
+                ) { row ->
+                    when (row) {
+                        is Timeline.Heading -> DateHeading(row.label)
+                        is Timeline.Photo -> Thumbnail(
+                            row.item,
+                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                                .clickable { vm.open(Route.Viewer(Source.All, row.item.path)) },
+                        )
+                    }
                 }
             }
         }
+        }
+    }
+
+    albumMenu?.let { folder ->
+        ChoiceDialog(
+            File(folder).name,
+            buildList {
+                add("Hide album")
+                add("Choose cover")
+                if (folder in state.covers) add("Use newest photo as cover")
+            },
+            { it },
+            {
+                when (it) {
+                    "Hide album" -> {
+                        vm.setAlbumHidden(folder, true)
+                        Toast.makeText(context, "Hidden. Bring it back from Options.", Toast.LENGTH_SHORT).show()
+                    }
+                    "Choose cover" -> coverFor = folder
+                    else -> vm.setCover(folder, null)
+                }
+            },
+        ) { albumMenu = null }
+    }
+    coverFor?.let { folder ->
+        CoverDialog(state.images.filter { it.folder == folder }, { vm.setCover(folder, it.path) }) { coverFor = null }
+    }
+    if (hiddenList) {
+        ChoiceDialog(
+            "Tap an album to show it",
+            state.hiddenAlbums.sorted(),
+            { "${File(it).name}  (${placeOf(it)})" },
+            { vm.setAlbumHidden(it, false) },
+        ) { hiddenList = false }
     }
 
     if (menu) {
@@ -314,9 +380,9 @@ fun HomeScreen(vm: GalleryViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     GlassCard(Modifier.fillMaxWidth()) {
-                        val all = { vm.prefs.save(settings.copy(showAllFiles = !settings.showAllFiles)) }
-                        OptionRow("Display all files", "Every photo in one list", Icons.Outlined.Collections, Accent.Teal, all) {
-                            Switch(settings.showAllFiles, { all() })
+                        val toggle = { vm.prefs.save(settings.copy(showAllFiles = !settings.showAllFiles)) }
+                        OptionRow("Display all files", "Every photo in one list", Icons.Outlined.Collections, Accent.Teal, toggle) {
+                            Switch(settings.showAllFiles, { toggle() })
                         }
                     }
                     GlassCard(Modifier.fillMaxWidth()) {
@@ -335,6 +401,31 @@ fun HomeScreen(vm: GalleryViewModel) {
                                     }
                                 }
                             }
+                        }
+                    }
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        OptionRow("Group by date", "Headings between photos", Icons.Outlined.CalendarMonth, Accent.Teal, trailing = {})
+                        Row(
+                            Modifier.padding(start = 72.dp, bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            GroupBy.entries.forEach { group ->
+                                Choice(group.label, selected = settings.groupBy == group) {
+                                    vm.prefs.save(settings.copy(groupBy = group))
+                                }
+                            }
+                        }
+                    }
+                    if (state.hiddenAlbums.isNotEmpty()) {
+                        GlassCard(Modifier.fillMaxWidth()) {
+                            OptionRow(
+                                "Hidden albums", "${state.hiddenAlbums.size} hidden. Not the same as Private",
+                                Icons.Outlined.VisibilityOff, Accent.Purple,
+                                {
+                                    menu = false
+                                    hiddenList = true
+                                },
+                            )
                         }
                     }
                     // The choices sit under the title, as there is no room beside it.
@@ -465,7 +556,7 @@ fun HomeScreen(vm: GalleryViewModel) {
                                     Column(Modifier.weight(1f)) {
                                         Text(name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            "${inside.size} item(s) · ${File(path).parentFile?.name}",
+                                            "${inside.size} item(s) · ${placeOf(path)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -505,7 +596,7 @@ fun HomeScreen(vm: GalleryViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    "${File(old).name}  (${File(old).parentFile?.name})",
+                                    "${File(old).name}  (${placeOf(old)})",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -552,10 +643,11 @@ private fun Cover(tile: Tile, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlbumCell(tile: Tile, onClick: () -> Unit) {
+private fun AlbumCell(tile: Tile, onHold: (() -> Unit)?, onClick: () -> Unit) {
     // A clean square picture with the name underneath it, never on top.
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = onHold, onClick = onClick)) {
         Cover(tile, Modifier.fillMaxWidth().aspectRatio(1f))
         val style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, lineHeight = 14.sp)
         Text(
@@ -575,9 +667,12 @@ private fun AlbumCell(tile: Tile, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AlbumRow(tile: Tile, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
+private fun AlbumRow(tile: Tile, onHold: (() -> Unit)?, onClick: () -> Unit) {
+    GlassCard(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).combinedClickable(onLongClick = onHold, onClick = onClick),
+    ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(tile, Modifier.size(64.dp))
             Spacer(Modifier.width(12.dp))

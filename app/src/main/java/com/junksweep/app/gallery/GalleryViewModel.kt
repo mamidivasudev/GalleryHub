@@ -41,6 +41,7 @@ sealed interface Route {
     data object Similar : Route
     data object Organize : Route
     data object Settings : Route
+    data object Storage : Route
     data object Lock : Route
 }
 
@@ -65,15 +66,21 @@ data class GalleryState(
     val similarProgress: String = "",
     val message: String? = null,
     val recentClearedAt: Long = 0,
+    val hiddenAlbums: Set<String> = emptySet(),
+    val covers: Map<String, String> = emptyMap(),
 ) {
     /** What the Images tab shows. Videos have their own tab. */
     val images: List<MediaItem> get() = items.filterNot { it.isVideo }
 
+    /** Everything outside the hidden albums. */
+    private val shown: List<MediaItem>
+        get() = if (hiddenAlbums.isEmpty()) items else items.filterNot { it.folder in hiddenAlbums }
+
     fun itemsFor(source: Source): List<MediaItem> = when (source) {
-        Source.All -> images
-        Source.Videos -> items.filter { it.isVideo }
+        Source.All -> shown.filterNot { it.isVideo }
+        Source.Videos -> shown.filter { it.isVideo }
         Source.Recent -> maxOf(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000, recentClearedAt).let { since ->
-            images.filter { it.modified > since }
+            shown.filter { !it.isVideo && it.modified > since }
         }
         Source.Favorites -> items.filter { it.path in favorites }
         Source.LargeVideos -> items.filter { it.isVideo && it.size >= LARGE_VIDEO_BYTES }
@@ -91,7 +98,7 @@ data class GalleryState(
         val albums = byFolder.map { (path, list) -> Album(path, File(path).name, list) } +
             empty.map { Album(it, File(it).name, emptyList()) }
         return when (sort) {
-            AlbumSort.RECENT -> albums.sortedByDescending { it.items.firstOrNull()?.modified ?: Long.MAX_VALUE }
+            AlbumSort.RECENT -> albums.sortedByDescending { it.items.firstOrNull()?.date ?: Long.MAX_VALUE }
             AlbumSort.NAME -> albums.sortedBy { it.name.lowercase() }
             AlbumSort.COUNT -> albums.sortedByDescending { it.items.size }
             AlbumSort.SIZE -> albums.sortedByDescending { it.size }
@@ -113,7 +120,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val private = HiddenStore(application, HiddenStore.PRIVATE)
 
     private val _state = MutableStateFlow(
-        GalleryState(favorites = prefs.favorites, createdAlbums = prefs.albums, recentClearedAt = prefs.recentClearedAt)
+        GalleryState(
+            favorites = prefs.favorites,
+            createdAlbums = prefs.albums,
+            recentClearedAt = prefs.recentClearedAt,
+            hiddenAlbums = prefs.hiddenAlbums,
+            covers = prefs.covers,
+        )
     )
     val state = _state.asStateFlow()
 
@@ -147,6 +160,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     /** Back to the PIN screen, from wherever inside Private we were. */
     fun leavePrivate() {
         _stack.update { val at = it.indexOf(Route.Lock); if (at < 0) it else it.take(at + 1) }
+    }
+
+    fun setAlbumHidden(folder: String, hidden: Boolean) {
+        val next = if (hidden) prefs.hiddenAlbums + folder else prefs.hiddenAlbums - folder
+        prefs.hiddenAlbums = next
+        _state.update { it.copy(hiddenAlbums = next) }
+    }
+
+    /** A null file goes back to the newest picture. */
+    fun setCover(folder: String, file: String?) {
+        val next = if (file == null) prefs.covers - folder else prefs.covers + (folder to file)
+        prefs.covers = next
+        _state.update { it.copy(covers = next) }
     }
 
     /** Empties the Recent list. No file is touched; photos added from now on show up again. */

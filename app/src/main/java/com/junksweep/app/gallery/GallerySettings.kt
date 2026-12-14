@@ -9,6 +9,8 @@ import java.security.SecureRandom
 enum class ResumeMode(val label: String) { ASK("Ask every time"), ALWAYS("Always resume"), NEVER("Start over") }
 enum class AlbumSort(val label: String) { RECENT("Newest first"), NAME("Name"), COUNT("Most items"), SIZE("Largest") }
 
+enum class GroupBy(val label: String) { DAY("Day"), MONTH("Month"), YEAR("Year"), NONE("Off") }
+
 const val MAX_PINNED = 3
 
 data class Settings(
@@ -26,6 +28,7 @@ data class Settings(
     val listView: Boolean = false,
     val showAllFiles: Boolean = false,
     val sort: AlbumSort = AlbumSort.RECENT,
+    val groupBy: GroupBy = GroupBy.DAY,
 )
 
 class GalleryPrefs private constructor(context: Context) {
@@ -47,6 +50,7 @@ class GalleryPrefs private constructor(context: Context) {
         listView = prefs.getBoolean("list", false),
         showAllFiles = prefs.getBoolean("all", false),
         sort = AlbumSort.entries.getOrElse(prefs.getInt("sort", 0)) { AlbumSort.RECENT },
+        groupBy = GroupBy.entries.getOrElse(prefs.getInt("group", 0)) { GroupBy.DAY },
     )
 
     fun save(s: Settings) {
@@ -62,6 +66,7 @@ class GalleryPrefs private constructor(context: Context) {
             putBoolean("list", s.listView)
             putBoolean("all", s.showAllFiles)
             putInt("sort", s.sort.ordinal)
+            putInt("group", s.groupBy.ordinal)
         }.apply()
         _settings.value = s
     }
@@ -78,6 +83,17 @@ class GalleryPrefs private constructor(context: Context) {
     var albums: Set<String>
         get() = prefs.getStringSet("albums", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit().putStringSet("albums", value).apply()
+
+    /** Folders left out of the gallery. Their files are not moved or changed. */
+    var hiddenAlbums: Set<String>
+        get() = prefs.getStringSet("hiddenAlbums", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("hiddenAlbums", value).apply()
+
+    /** Chosen album pictures: folder to file. One "folder, line break, file" per entry. */
+    var covers: Map<String, String>
+        get() = prefs.getStringSet("covers", emptySet()).orEmpty()
+            .associate { it.substringBefore('\n') to it.substringAfter('\n') }
+        set(value) = prefs.edit().putStringSet("covers", value.map { "${it.key}\n${it.value}" }.toSet()).apply()
 
     fun videoPosition(path: String): Int = prefs.getInt("pos:$path", 0)
     fun saveVideoPosition(path: String, ms: Int) =

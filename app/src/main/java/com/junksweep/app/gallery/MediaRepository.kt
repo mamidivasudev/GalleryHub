@@ -17,7 +17,12 @@ data class MediaItem(
     val durationMs: Long = 0,
     /** MediaStore address, needed to share or edit. Null for hidden files. */
     val uri: Uri? = null,
+    /** When the picture was taken, or 0 if the file doesn't say. */
+    val taken: Long = 0,
 ) {
+    /** The date the gallery sorts and groups by. */
+    val date: Long get() = if (taken > 0) taken else modified
+
     val name: String get() = File(path).name
     val folder: String get() = File(path).parent.orEmpty()
 }
@@ -32,7 +37,10 @@ object MediaRepository {
             add(MediaStore.Files.FileColumns.SIZE)
             add(MediaStore.Files.FileColumns.DATE_MODIFIED)
             add(MediaStore.Files.FileColumns.MEDIA_TYPE)
-            if (hasDuration) add("duration")
+            if (hasDuration) {
+                add("duration")
+                add("datetaken")
+            }
         }.toTypedArray()
         val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
         val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
@@ -59,9 +67,10 @@ object MediaRepository {
                     isVideo = isVideo,
                     durationMs = if (hasDuration) c.getLong(5) else 0,
                     uri = ContentUris.withAppendedId(base, c.getLong(0)),
+                    taken = if (hasDuration) c.getLong(6) else 0,
                 )
             }
         }
-        items
+        items.sortedByDescending { it.date }
     }
 }
