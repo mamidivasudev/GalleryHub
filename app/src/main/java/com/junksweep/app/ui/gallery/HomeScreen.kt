@@ -1,30 +1,21 @@
 package com.junksweep.app.ui.gallery
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.junksweep.app.R
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import kotlinx.coroutines.launch
-import androidx.compose.animation.AnimatedVisibility
 import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.Leaf
-import com.junksweep.app.ui.theme.IconTile
 import com.junksweep.app.ui.theme.GlassCard
 import com.junksweep.app.ui.theme.Choice
-import com.junksweep.app.ui.theme.Accent
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.Folder
-import java.io.File
 import android.content.Intent
 import android.provider.MediaStore
 import android.widget.Toast
@@ -43,7 +34,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -135,7 +124,7 @@ fun HomeScreen(vm: GalleryViewModel) {
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GalleryLogo(Modifier.size(40.dp))
+                Image(painterResource(R.drawable.ic_gallery), null, Modifier.size(40.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -310,44 +299,6 @@ fun HomeScreen(vm: GalleryViewModel) {
     }
     coverFor?.let { folder ->
         CoverDialog(state.folderImages.filter { it.folder == folder }, { vm.setCover(folder, it.path) }) { coverFor = null }
-    }
-}
-
-/** The app's mark: a little landscape with a sun, on a bright tile. */
-@Composable
-private fun GalleryLogo(modifier: Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val corner = CornerRadius(w * 0.28f)
-        drawRoundRect(
-            Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFFFF4D8D), Color(0xFFFFA23A))),
-            cornerRadius = corner,
-        )
-        // The photo inside the frame: sky, sun and two hills.
-        val inset = w * 0.16f
-        val frame = Path().apply {
-            addRoundRect(RoundRect(inset, inset, w - inset, h - inset, CornerRadius(w * 0.12f)))
-        }
-        clipPath(frame) {
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF4FC3F7), Color(0xFFB3E5FC))))
-            drawCircle(Color(0xFFFFD600), radius = w * 0.1f, center = Offset(w * 0.64f, h * 0.36f))
-            val back = Path().apply {
-                moveTo(w * 0.32f, h)
-                lineTo(w * 0.66f, h * 0.5f)
-                lineTo(w, h)
-                close()
-            }
-            drawPath(back, Color(0xFF2E7D32))
-            val front = Path().apply {
-                moveTo(0f, h)
-                lineTo(w * 0.36f, h * 0.44f)
-                lineTo(w * 0.72f, h)
-                close()
-            }
-            drawPath(front, Color(0xFF66BB6A))
-        }
-        drawPath(frame, Color.White, style = Stroke(width = w * 0.05f))
     }
 }
 

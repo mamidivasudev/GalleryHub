@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -65,7 +67,10 @@ private val cards = listOf(
     Card("Swipe down to delete", "On an open photo, pull it down. You have 5 seconds to undo.") { DeletePicture(it) },
     Card("Swipe sideways", "Slide between your Albums and All photos.") { SwipePicture(it) },
     Card("Everything in Menu", "Private, Clean, Recent, Bin, Favorites and Settings are one tap away.") { MenuPicture(it) },
-    Card("Your own tabs", "Put up to 3 folders in the bottom bar: Settings, then Albums.") { TabsPicture(it) },
+    Card("Long press to select", "Press and hold the bottom bar to choose up to 3 folders for it.") { TabsPicture(it) },
+    Card("One-hand mode", "Inside a folder, tap the arrow button to bring the screen down. Tap it again to move back.") {
+        OneHandPicture(it)
+    },
     Card("Press and hold", "Hold a photo to select many. Hold an album to hide it or change its cover.") { HoldPicture(it) },
 )
 
@@ -183,17 +188,25 @@ private fun MenuPicture(time: Float) {
 
 @Composable
 private fun TabsPicture(time: Float) {
+    // The finger holds the bar, then the folders appear one by one.
     Row(
         Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(22.dp)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tile(Accent.Teal, Icons.Filled.PhotoLibrary, 42.dp)
-        Tile(Accent.Amber, Icons.Filled.Folder, 42.dp, Modifier.alpha(if (time > 0.25f) 1f else 0.15f))
-        Tile(Accent.Green, Icons.Filled.Folder, 42.dp, Modifier.alpha(if (time > 0.5f) 1f else 0.15f))
-        Tile(Accent.Blue, Icons.Filled.Folder, 42.dp, Modifier.alpha(if (time > 0.75f) 1f else 0.15f))
-        Tile(Accent.Purple, Icons.Filled.Menu, 42.dp)
+        Tile(Accent.Teal, Icons.Filled.PhotoLibrary, 38.dp)
+        Tile(Accent.Amber, Icons.Filled.Folder, 38.dp, Modifier.alpha(if (time > 0.45f) 1f else 0.15f))
+        Tile(Accent.Green, Icons.Filled.Folder, 38.dp, Modifier.alpha(if (time > 0.6f) 1f else 0.15f))
+        Tile(Accent.Blue, Icons.Filled.Folder, 38.dp, Modifier.alpha(if (time > 0.75f) 1f else 0.15f))
+        Tile(Accent.Purple, Icons.Filled.Menu, 38.dp)
     }
+    // A ring that grows while the finger stays down.
+    val held = (time / 0.4f).coerceAtMost(1f)
+    Box(
+        Modifier.offset(y = 6.dp).size((24 + 56 * held).dp)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f * (1f - held * 0.5f)), CircleShape),
+    )
+    Finger(Modifier.offset(x = 8.dp, y = 34.dp))
 }
 
 @Composable
@@ -216,4 +229,33 @@ private fun HoldPicture(time: Float) {
         }
     }
     Finger(Modifier.offset(x = (-60 + 140 * time).dp, y = 60.dp).width(52.dp))
+}
+
+@Composable
+private fun OneHandPicture(time: Float) {
+    // Tapped a third of the way through; the screen slides down and stays there.
+    val move = ((time - 0.35f) * 4).coerceIn(0f, 1f)
+    Box(
+        Modifier.size(150.dp, 250.dp).clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        Row(
+            Modifier.align(Alignment.TopCenter).offset(y = (14 + 100 * move).dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            repeat(2) { Tile(Accent.Blue, Icons.Filled.Image, 56.dp) }
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(12.dp).size(42.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+            Alignment.Center,
+        ) {
+            Icon(
+                if (move > 0.5f) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown,
+                null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    }
+    Finger(Modifier.offset(x = 46.dp, y = if (time in 0.25f..0.45f) 110.dp else 124.dp))
 }

@@ -22,6 +22,8 @@ data class Settings(
     val pinned: List<String> = emptyList(),
     /** Null follows the phone's setting. */
     val darkMode: Boolean? = null,
+    /** Light or dark as the phone is, instead of [darkMode]. */
+    val followSystem: Boolean = false,
     val playInstantly: Boolean = true,
     val resume: ResumeMode = ResumeMode.ASK,
     val columns: Int = 4,
@@ -48,6 +50,7 @@ class GalleryPrefs private constructor(context: Context) {
         // One path per line; a path cannot contain a line break in practice.
         pinned = prefs.getString("pinned", "").orEmpty().split('\n').filter { it.isNotEmpty() },
         darkMode = if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null,
+        followSystem = prefs.getBoolean("followSystem", false),
         playInstantly = prefs.getBoolean("instant", true),
         resume = ResumeMode.entries.getOrElse(prefs.getInt("resume", 0)) { ResumeMode.ASK },
         columns = prefs.getInt("columns", 4),
@@ -66,6 +69,7 @@ class GalleryPrefs private constructor(context: Context) {
             putBoolean("finger", s.fingerFirst)
             putString("pinned", s.pinned.joinToString("\n"))
             if (s.darkMode == null) remove("dark") else putBoolean("dark", s.darkMode)
+            putBoolean("followSystem", s.followSystem)
             putBoolean("instant", s.playInstantly)
             putInt("resume", s.resume.ordinal)
             putInt("columns", s.columns)

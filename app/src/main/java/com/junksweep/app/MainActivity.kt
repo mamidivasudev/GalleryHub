@@ -1,5 +1,6 @@
 package com.junksweep.app
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.junksweep.app.ui.theme.appBackground
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +39,7 @@ class MainActivity : FragmentActivity() {
                     setRecentsScreenshotEnabled(!settings.appLock)
                 }
             }
-            JunkSweepTheme(settings.darkMode) {
+            JunkSweepTheme(if (settings.followSystem) isSystemInDarkTheme() else settings.darkMode) {
                 Surface(
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).appBackground(),
                     color = Color.Transparent,

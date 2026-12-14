@@ -1,5 +1,10 @@
 package com.junksweep.app.ui.gallery
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
+import androidx.compose.material3.FloatingActionButton
 import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.ui.semantics.semantics
@@ -107,7 +112,13 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
         done()
     }
 
-    Column(Modifier.fillMaxSize()) {
+    // Inside a folder, one button slides the screen down so the top of it is within reach of a thumb.
+    val canLower = source is Source.Folder || source is Source.Pinned
+    var lowered by remember(source) { mutableStateOf(false) }
+    val height by animateFloatAsState(if (lowered) 0.6f else 1f, label = "one hand")
+
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(height)) {
         TopRow(
             if (selecting) "${selected.size} selected · ${formatBytes(selected.sumOf { it.size })}" else titleOf(source),
             onBack = if (isRoot && !selecting) null else ({ if (selecting) done() else vm.back() }),
@@ -130,7 +141,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
             val gridState = rememberLazyGridState()
             // Recent and the bin have a button floating at the bottom right, within reach of a thumb.
             val floating = !selecting && (source == Source.Recent || source == Source.Trash)
-            val under = if (floating) 88.dp else 0.dp
+            val under = if (floating || (canLower && !selecting)) 88.dp else 0.dp
             Box(Modifier.weight(1f).fillMaxWidth()) {
             FastScroll(gridState, rows, dated, Modifier.fillMaxSize(), bottomInset = under) {
             LazyVerticalGrid(
@@ -243,6 +254,18 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                 }
             }
         }
+    }
+    if (canLower && !selecting) {
+        FloatingActionButton(
+            onClick = { lowered = !lowered },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        ) {
+            Icon(
+                if (lowered) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown,
+                if (lowered) "Move the screen back up" else "One-hand mode: move the screen down",
+            )
+        }
+    }
     }
 
     if (confirmClear) {

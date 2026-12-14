@@ -1,5 +1,7 @@
 package com.junksweep.app.ui.theme
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -145,8 +147,9 @@ fun Choice(label: String, selected: Boolean, icon: ImageVector? = null, onClick:
 class BarEntry(val label: String, val icon: ImageVector, val selected: Boolean, val onClick: () -> Unit)
 
 /** The floating bottom bar, with the current tab sitting in a pill. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BottomBar(entries: List<BarEntry>) {
+fun BottomBar(entries: List<BarEntry>, onHold: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     GlassCard(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
@@ -156,7 +159,7 @@ fun BottomBar(entries: List<BarEntry>) {
                     Modifier.weight(1f)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (entry.selected) colors.secondaryContainer else Color.Transparent)
-                        .clickable(onClick = entry.onClick)
+                        .combinedClickable(onLongClick = onHold, onClick = entry.onClick)
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

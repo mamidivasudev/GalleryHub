@@ -69,6 +69,7 @@ import com.junksweep.app.MainViewModel
 import com.junksweep.app.gallery.GalleryViewModel
 import com.junksweep.app.gallery.MAX_PINNED
 import com.junksweep.app.gallery.Route
+import com.junksweep.app.ui.gallery.FolderTabsDialog
 import com.junksweep.app.ui.gallery.GalleryTab
 import com.junksweep.app.util.Permissions
 
@@ -128,6 +129,7 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
             if (root != null) gallery.show(root) else if (tab >= 4) tab = 0
         }
         var menuOpen by remember { mutableStateOf(false) }
+        var choosingTabs by rememberSaveable { mutableStateOf(false) }
         fun select(next: Int) {
             menuOpen = false
             rootOf(next)?.let(gallery::show)
@@ -159,7 +161,9 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                                 menuOpen = !menuOpen
                             }
                         )
-                    }
+                    },
+                    // Holding any tab is a shortcut to choosing the folders shown here.
+                    onHold = { menuOpen = false; choosingTabs = true },
                 )
             }
         ) { padding ->
@@ -197,6 +201,7 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                 }
             }
         }
+        if (choosingTabs) FolderTabsDialog(gallery) { choosingTabs = false }
         if (!settings.demoSeen) {
             Demo { gallery.prefs.save(gallery.prefs.settings.value.copy(demoSeen = true)) }
         }
