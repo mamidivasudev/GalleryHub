@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.tileBrush
 import com.junksweep.app.ui.theme.Leaf
 import com.junksweep.app.ui.theme.IconTile
@@ -269,7 +270,7 @@ fun HomeScreen(vm: GalleryViewModel) {
 
     albumMenu?.let { folder ->
         ChoiceDialog(
-            File(folder).name,
+            folderName(folder),
             buildList {
                 add("Hide album")
                 add("Choose cover")

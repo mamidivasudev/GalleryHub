@@ -1,5 +1,6 @@
 package com.junksweep.app.ui
 
+import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.BottomBar
 import com.junksweep.app.ui.theme.BarEntry
 import androidx.compose.ui.graphics.Color
@@ -115,7 +116,7 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                         add(BarEntry("Photos", Icons.Outlined.PhotoLibrary, tab == 0) { select(0) })
                         add(BarEntry("Videos", Icons.Outlined.VideoLibrary, tab == 2) { select(2) })
                         settings.pinned.take(MAX_PINNED).forEachIndexed { index, path ->
-                            add(BarEntry(File(path).name, Icons.Outlined.Folder, tab == 4 + index) { select(4 + index) })
+                            add(BarEntry(folderName(path), Icons.Outlined.Folder, tab == 4 + index) { select(4 + index) })
                         }
                         add(BarEntry("Favorites", Icons.Outlined.FavoriteBorder, tab == 3) { select(3) })
                     }

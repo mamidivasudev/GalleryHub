@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.gallery.folderName
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -322,14 +323,14 @@ fun SettingsScreen(vm: GalleryViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             chosen.forEach { path ->
-                                Choice("${File(path).name}  ✕", selected = true) { chosen = chosen - path }
+                                Choice("${folderName(path)}  ✕", selected = true) { chosen = chosen - path }
                             }
                         }
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(folders, key = { it }) { path ->
                             val ticked = path in chosen
-                            val name = File(path).name
+                            val name = folderName(path)
                             val inside = state.items.filter { it.folder == path }
                             GlassCard(Modifier.fillMaxWidth()) {
                                 Row(
@@ -387,7 +388,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
                 title = { Text("Already $MAX_PINNED selected") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Which one should \"${File(added).name}\" replace?")
+                        Text("Which one should \"${folderName(added)}\" replace?")
                         chosen.forEach { old ->
                             OutlinedButton(
                                 onClick = {
@@ -398,7 +399,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    "${File(old).name}  (${placeOf(old)})",
+                                    "${folderName(old)}  (${placeOf(old)})",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -420,7 +421,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
         ChoiceDialog(
             "Tap an album to show it",
             state.hiddenAlbums.sorted(),
-            { "${File(it).name}  (${placeOf(it)})" },
+            { "${folderName(it)}  (${placeOf(it)})" },
             { vm.setAlbumHidden(it, false) },
         ) { hiddenList = false }
     }

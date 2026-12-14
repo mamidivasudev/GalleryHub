@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -197,7 +198,9 @@ fun <T> ChoiceDialog(
 /** The name of the folder that [path] sits in, shown to tell apart albums with the same name. */
 fun placeOf(path: String): String {
     val parent = File(path).parentFile
-    return if (parent == Environment.getExternalStorageDirectory()) "Internal storage" else parent?.name.orEmpty()
+    // The storage itself sits in no folder worth naming.
+    if (File(path) == Environment.getExternalStorageDirectory()) return "Phone"
+    return parent?.let { folderName(it.path) }.orEmpty()
 }
 
 fun titleOf(source: Source): String = when (source) {
@@ -209,8 +212,8 @@ fun titleOf(source: Source): String = when (source) {
     Source.Screenshots -> "Screenshots"
     Source.Trash -> "Recycle bin"
     Source.Private -> "Private"
-    is Source.Folder -> File(source.path).name
-    is Source.Pinned -> File(source.path).name
+    is Source.Folder -> folderName(source.path)
+    is Source.Pinned -> folderName(source.path)
 }
 
 fun share(context: Context, items: List<MediaItem>) {

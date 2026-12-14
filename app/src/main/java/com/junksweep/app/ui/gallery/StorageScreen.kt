@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.gallery.folderName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -109,7 +110,7 @@ fun StorageScreen(vm: GalleryViewModel) {
                     Modifier.fillMaxWidth().clickable { vm.open(Route.Grid(Source.Pinned(path))) }.padding(vertical = 8.dp),
                 ) {
                     Row {
-                        Text(File(path).name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(folderName(path), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(formatBytes(size), fontWeight = FontWeight.Bold)
                     }
                     Text(

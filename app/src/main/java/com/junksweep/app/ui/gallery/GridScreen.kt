@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onLongClick
@@ -259,7 +260,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
         ChoiceDialog(
             "Move to album",
             folders,
-            { if (it.isEmpty()) "+ New album" else "${File(it).name}  (${placeOf(it)})" },
+            { if (it.isEmpty()) "+ New album" else "${folderName(it)}  (${placeOf(it)})" },
             { if (it.isEmpty()) newAlbum = true else moveTo(it) },
         ) { pickAlbum = false }
     }

@@ -1,5 +1,6 @@
 package com.junksweep.app.ui.gallery
 
+import com.junksweep.app.gallery.folderName
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.TextFields
@@ -614,7 +615,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
         ChoiceDialog(
             if (action == AlbumAction.COPY) "Copy to album" else "Move to album",
             folders,
-            { if (it.isEmpty()) "+ New album" else "${File(it).name}  (${placeOf(it)})" },
+            { if (it.isEmpty()) "+ New album" else "${folderName(it)}  (${placeOf(it)})" },
             { if (it.isEmpty()) newAlbumFor = action else apply(action, it) },
         ) { albumAction = null }
     }

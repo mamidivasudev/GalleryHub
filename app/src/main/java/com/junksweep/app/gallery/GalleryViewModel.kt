@@ -95,8 +95,8 @@ data class GalleryState(
     fun albums(sort: AlbumSort, from: List<MediaItem> = items): List<Album> {
         val byFolder = from.groupBy { it.folder }
         val empty = createdAlbums.filter { it !in byFolder && File(it).isDirectory }
-        val albums = byFolder.map { (path, list) -> Album(path, File(path).name, list) } +
-            empty.map { Album(it, File(it).name, emptyList()) }
+        val albums = byFolder.map { (path, list) -> Album(path, folderName(path), list) } +
+            empty.map { Album(it, folderName(it), emptyList()) }
         return when (sort) {
             AlbumSort.RECENT -> albums.sortedByDescending { it.items.firstOrNull()?.date ?: Long.MAX_VALUE }
             AlbumSort.NAME -> albums.sortedBy { it.name.lowercase() }
@@ -109,6 +109,10 @@ data class GalleryState(
         const val LARGE_VIDEO_BYTES = 20L * 1024 * 1024
     }
 }
+
+/** The name a folder is shown by. The top of the storage is otherwise just "0". */
+fun folderName(path: String): String =
+    if (File(path) == Environment.getExternalStorageDirectory()) "Internal storage" else File(path).name
 
 fun MediaItem.isScreenshot(): Boolean =
     !isVideo && (path.contains("/Screenshots/", ignoreCase = true) || name.startsWith("Screenshot", ignoreCase = true))
@@ -283,7 +287,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (!dir.isDirectory && !dir.mkdirs()) return false
         val next = prefs.albums + dir.path
         prefs.albums = next
-        _state.update { it.copy(createdAlbums = next, message = "Album \"${dir.name}\" created.") }
+        _state.update { it.copy(createdAlbums = next, message = "Album \"${folderName(dir.path)}\" created.") }
         return true
     }
 
@@ -318,7 +322,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 favorites = prefs.favorites,
             )
         }
-        "Moved $count item(s) to ${dir.name}." + failures(paths.size - count - there)
+        "Moved $count item(s) to ${folderName(dir.path)}." + failures(paths.size - count - there)
     }
 
     fun rename(path: String, newName: String) = change {
@@ -351,7 +355,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         source.copyTo(target)
         target.setLastModified(source.lastModified())
         scanThenRefresh(target.path)
-        "Copied to ${dir.name}."
+        "Copied to ${folderName(dir.path)}."
     }
 
     fun resize(path: String, percent: Int) = change {
