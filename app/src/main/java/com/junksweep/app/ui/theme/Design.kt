@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
@@ -93,35 +92,6 @@ fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
 fun IconTile(icon: ImageVector, color: Color, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     Box(modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(tileBrush(color)), Alignment.Center) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.54f))
-    }
-}
-
-/** Icon, title and a line of explanation, with a control or an arrow on the right. */
-@Composable
-fun OptionRow(
-    title: String,
-    subtitle: String?,
-    icon: ImageVector,
-    color: Color,
-    onClick: (() -> Unit)? = null,
-    trailing: @Composable (() -> Unit)? = null,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconTile(icon, color)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            subtitle?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (trailing != null) trailing()
-        else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
     }
 }
 
