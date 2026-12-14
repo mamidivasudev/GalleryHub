@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.junksweep.app.gallery.GroupBy
@@ -112,6 +113,8 @@ fun FastScroll(
     rows: List<Timeline>,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    /** Space at the bottom that something else covers; the handle stays above it. */
+    bottomInset: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -139,7 +142,8 @@ fun FastScroll(
     }
     val usable = enabled && long
     val at = if (dragging) dragAt else fraction
-    val top = at * (height - thumb).coerceAtLeast(0f)
+    val inset = with(density) { bottomInset.toPx() }
+    val top = at * (height - inset - thumb).coerceAtLeast(0f)
 
     LaunchedEffect(grid.isScrollInProgress, dragging) {
         if (grid.isScrollInProgress || dragging) {
@@ -152,6 +156,7 @@ fun FastScroll(
 
     val canGrab by rememberUpdatedState(usable && shown)
     val thumbTop by rememberUpdatedState(top)
+    val covered by rememberUpdatedState(inset)
 
     Box(
         modifier.onSizeChanged { height = it.height }.pointerInput(grid) {
@@ -163,7 +168,7 @@ fun FastScroll(
                 if (!onThumb) return@awaitEachGesture
                 down.consume()
                 val grip = down.position.y - thumbTop
-                dragAt = thumbTop / (size.height - thumb).coerceAtLeast(1f)
+                dragAt = thumbTop / (size.height - covered - thumb).coerceAtLeast(1f)
                 dragging = true
                 try {
                     while (true) {
@@ -171,7 +176,7 @@ fun FastScroll(
                         event.changes.forEach { it.consume() }
                         val finger = event.changes.firstOrNull { it.id == down.id }
                         if (finger == null || !finger.pressed) break
-                        dragAt = ((finger.position.y - grip) / (size.height - thumb).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        dragAt = ((finger.position.y - grip) / (size.height - covered - thumb).coerceAtLeast(1f)).coerceIn(0f, 1f)
                         val info = grid.layoutInfo
                         val last = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(0)
                         val target = (dragAt * last).roundToInt()

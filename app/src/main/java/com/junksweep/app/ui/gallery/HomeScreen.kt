@@ -1,5 +1,19 @@
 package com.junksweep.app.ui.gallery
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.tileBrush
 import com.junksweep.app.ui.theme.Leaf
@@ -128,44 +142,6 @@ fun HomeScreen(vm: GalleryViewModel) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth()) {
-            Leaf(Modifier.align(Alignment.TopCenter).padding(start = 90.dp).size(96.dp, 56.dp))
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconTile(Icons.Filled.Image, Accent.Teal, size = 40.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Gallery Hub",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                    Text(
-                        "Organize. Clean. Edit. Protect.",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        // Wraps onto a second line on narrow screens instead of being cut off.
-                        maxLines = 2,
-                    )
-                }
-                IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Outlined.Search, "Search") }
-                IconButton(onClick = {
-                    try {
-                        context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-                        Alignment.Center,
-                    ) { Icon(Icons.Outlined.PhotoCamera, "Camera", modifier = Modifier.size(22.dp)) }
-                }
-            }
-        }
         if (searching) {
             // Opening search brings up the keyboard straight away; back closes it again.
             val focus = remember { FocusRequester() }
@@ -189,44 +165,98 @@ fun HomeScreen(vm: GalleryViewModel) {
             )
         }
 
-        // The shortcuts and the heading stay put; only what is under them scrolls.
-        if (query.isBlank()) {
-            // The five share the width, so all of them show without scrolling.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val each = Modifier.weight(1f)
-                Shortcut("Clean", Icons.Filled.CleaningServices, Accent.Teal, each) { vm.open(Route.Clean) }
-                Shortcut("Private", Icons.Filled.Lock, Accent.Purple, each) { vm.open(Route.Lock) }
-                Shortcut("Recent", Icons.Filled.History, Accent.Amber, each) { vm.open(Route.Grid(Source.Recent)) }
-                Shortcut("Bin", Icons.Outlined.Delete, Accent.Green, each) { vm.open(Route.Grid(Source.Trash)) }
-                Shortcut("Settings", Icons.Filled.Settings, Accent.Pink, each) { vm.open(Route.Settings) }
-            }
-            Row(
-                Modifier.padding(start = 12.dp, top = 10.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Choice("Albums", !settings.showAllFiles) { vm.prefs.save(settings.copy(showAllFiles = false)) }
-                Choice("All photos", settings.showAllFiles) { vm.prefs.save(settings.copy(showAllFiles = true)) }
-            }
-        }
-
         val listMode = settings.listView && !settings.showAllFiles && query.isBlank()
         val grouped = settings.showAllFiles && query.isBlank()
         val rows = remember(files, settings.groupBy, grouped) {
             timeline(files, if (grouped) settings.groupBy else GroupBy.NONE)
         }
         val gridState = rememberLazyGridState()
-        FastScroll(gridState, rows, grouped, Modifier.fillMaxSize()) {
+        // The buttons sit within reach of a thumb, and get out of the way while scrolling down.
+        var panelShown by remember(settings.showAllFiles) { mutableStateOf(true) }
+        var panelHeight by remember { mutableIntStateOf(0) }
+        val hideOnScroll = remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (consumed.y < -2f) panelShown = false else if (consumed.y > 2f) panelShown = true
+                    return Offset.Zero
+                }
+            }
+        }
+        val panelSpace = with(LocalDensity.current) { panelHeight.toDp() }
+        val showPanel = panelShown && query.isBlank()
+        val allPhotos by rememberUpdatedState(settings.showAllFiles)
+        val current by rememberUpdatedState(settings)
+
+        // A sideways swipe moves between Albums and All photos.
+        Box(
+            Modifier.fillMaxSize().nestedScroll(hideOnScroll).pointerInput(Unit) {
+                var moved = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { moved = 0f },
+                    onDragEnd = {
+                        val far = 72.dp.toPx()
+                        if (query.isBlank() && (moved < -far && !allPhotos || moved > far && allPhotos)) {
+                            vm.prefs.save(current.copy(showAllFiles = !allPhotos))
+                        }
+                    },
+                ) { change, amount ->
+                    moved += amount
+                    change.consume()
+                }
+            },
+        ) {
+        FastScroll(gridState, rows, grouped, Modifier.fillMaxSize(), if (showPanel) panelSpace else 0.dp) {
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Fixed(if (listMode) 1 else settings.columns),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            // Room at the end, so the last row can be scrolled clear of the buttons.
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = panelSpace + 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (query.isBlank()) {
+                item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Leaf(Modifier.align(Alignment.TopCenter).padding(start = 90.dp).size(96.dp, 56.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconTile(Icons.Filled.Image, Accent.Teal, size = 40.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Gallery Hub",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    "Organize. Clean. Edit. Protect.",
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    // Wraps onto a second line on narrow screens instead of being cut off.
+                                    maxLines = 2,
+                                )
+                            }
+                            IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Outlined.Search, "Search") }
+                            IconButton(onClick = {
+                                try {
+                                    context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
+                                }
+                            }) {
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                                    Alignment.Center,
+                                ) { Icon(Icons.Outlined.PhotoCamera, "Camera", modifier = Modifier.size(22.dp)) }
+                            }
+                        }
+                    }
+                }
+            }
             state.message?.let { message ->
                 item(key = "message", span = { GridItemSpan(maxLineSpan) }) {
                     Text(message, color = MaterialTheme.colorScheme.primary)
@@ -262,6 +292,37 @@ fun HomeScreen(vm: GalleryViewModel) {
                                 .clickable { vm.open(Route.Viewer(Source.All, row.item.path)) },
                         )
                     }
+                }
+            }
+        }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            showPanel,
+            Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { panelHeight = it.height }
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.97f))
+                    // Stops touches between the buttons from reaching the pictures underneath.
+                    .pointerInput(Unit) { detectTapGestures {} }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Choice("Albums", !settings.showAllFiles) { vm.prefs.save(settings.copy(showAllFiles = false)) }
+                    Choice("All photos", settings.showAllFiles) { vm.prefs.save(settings.copy(showAllFiles = true)) }
+                }
+                // The five share the width, so all of them show without scrolling.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val each = Modifier.weight(1f)
+                    Shortcut("Clean", Icons.Filled.CleaningServices, Accent.Teal, each) { vm.open(Route.Clean) }
+                    Shortcut("Private", Icons.Filled.Lock, Accent.Purple, each) { vm.open(Route.Lock) }
+                    Shortcut("Recent", Icons.Filled.History, Accent.Amber, each) { vm.open(Route.Grid(Source.Recent)) }
+                    Shortcut("Bin", Icons.Outlined.Delete, Accent.Green, each) { vm.open(Route.Grid(Source.Trash)) }
+                    Shortcut("Settings", Icons.Filled.Settings, Accent.Pink, each) { vm.open(Route.Settings) }
                 }
             }
         }
