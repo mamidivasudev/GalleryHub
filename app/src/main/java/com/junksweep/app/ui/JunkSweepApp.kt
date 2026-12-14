@@ -1,5 +1,32 @@
 package com.junksweep.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import com.junksweep.app.ui.theme.Accent
+import com.junksweep.app.ui.theme.tileBrush
 import com.junksweep.app.gallery.folderName
 import com.junksweep.app.ui.theme.BottomBar
 import com.junksweep.app.ui.theme.BarEntry
@@ -19,7 +46,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Scaffold
@@ -101,10 +127,19 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
             val root = rootOf(tab)
             if (root != null) gallery.show(root) else if (tab >= 4) tab = 0
         }
+        var menuOpen by remember { mutableStateOf(false) }
         fun select(next: Int) {
+            menuOpen = false
             rootOf(next)?.let(gallery::show)
             tab = next
         }
+        fun open(route: Route) {
+            // The cleaner is not part of the gallery, so go back to the gallery first.
+            if (!inGallery) select(0)
+            menuOpen = false
+            gallery.open(route)
+        }
+        Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -118,7 +153,12 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                         settings.pinned.take(MAX_PINNED).forEachIndexed { index, path ->
                             add(BarEntry(folderName(path), Icons.Outlined.Folder, tab == 4 + index) { select(4 + index) })
                         }
-                        add(BarEntry("Favorites", Icons.Outlined.FavoriteBorder, tab == 3) { select(3) })
+                        // Favorites is inside the menu, so this stays lit while looking at them.
+                        add(
+                            BarEntry("Menu", if (menuOpen) Icons.Filled.Close else Icons.Filled.Menu, menuOpen || tab == 3) {
+                                menuOpen = !menuOpen
+                            }
+                        )
                     }
                 )
             }
@@ -132,7 +172,51 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                     BackHandler { select(0) }
                     CleanerScreen(vm)
                 }
+                // Favorites has no tab of its own to leave by, so Back goes to the photos.
+                BackHandler(enabled = tab == 3 && galleryStack.size == 1) { select(0) }
+                if (menuOpen) {
+                    BackHandler { menuOpen = false }
+                    // Tapping anywhere else closes the menu.
+                    Box(
+                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
+                            .pointerInput(Unit) { detectTapGestures { menuOpen = false } },
+                    )
+                    Column(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        // Favorites is at the bottom, nearest the thumb.
+                        MenuEntry("Settings", Icons.Filled.Settings, Accent.Pink) { open(Route.Settings) }
+                        MenuEntry("Bin", Icons.Outlined.Delete, Accent.Green) { open(Route.Grid(Source.Trash)) }
+                        MenuEntry("Recent", Icons.Filled.History, Accent.Amber) { open(Route.Grid(Source.Recent)) }
+                        MenuEntry("Private", Icons.Filled.Lock, Accent.Purple) { open(Route.Lock) }
+                        MenuEntry("Clean", Icons.Filled.CleaningServices, Accent.Teal) { open(Route.Clean) }
+                        MenuEntry("Favorites", Icons.Filled.Favorite, Accent.Red) { select(3) }
+                    }
+                }
             }
+        }
+        if (!settings.demoSeen) {
+            Demo { gallery.prefs.save(gallery.prefs.settings.value.copy(demoSeen = true)) }
+        }
+        }
+    }
+}
+
+/** One choice in the menu: its name, then its icon in a circle. */
+@Composable
+private fun MenuEntry(label: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.size(44.dp).background(tileBrush(color), CircleShape), Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
         }
     }
 }

@@ -29,6 +29,8 @@ data class Settings(
     val showAllFiles: Boolean = false,
     val sort: AlbumSort = AlbumSort.RECENT,
     val groupBy: GroupBy = GroupBy.DAY,
+    /** False until the first-use demo has been closed. */
+    val demoSeen: Boolean = false,
 )
 
 class GalleryPrefs private constructor(context: Context) {
@@ -51,6 +53,7 @@ class GalleryPrefs private constructor(context: Context) {
         showAllFiles = prefs.getBoolean("all", false),
         sort = AlbumSort.entries.getOrElse(prefs.getInt("sort", 0)) { AlbumSort.RECENT },
         groupBy = GroupBy.entries.getOrElse(prefs.getInt("group", 0)) { GroupBy.DAY },
+        demoSeen = prefs.getBoolean("demoSeen", false),
     )
 
     fun save(s: Settings) {
@@ -67,6 +70,7 @@ class GalleryPrefs private constructor(context: Context) {
             putBoolean("all", s.showAllFiles)
             putInt("sort", s.sort.ordinal)
             putInt("group", s.groupBy.ordinal)
+            putBoolean("demoSeen", s.demoSeen)
         }.apply()
         _settings.value = s
     }

@@ -280,7 +280,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
                 }
             }
             Group(
-                "General", "Recycle bin and dark mode",
+                "General", "Recycle bin, dark mode and the demo",
                 Icons.Outlined.Settings, Accent.Teal, open, { open = it },
             ) {
                 Toggle(
@@ -293,6 +293,10 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     "Dark mode", "Use a dark theme for a comfortable view",
                     Icons.Outlined.DarkMode, Accent.Blue, settings.darkMode ?: true,
                 ) { vm.prefs.save(settings.copy(darkMode = it)) }
+                Line()
+                OptionRow("Watch the demo", "What you can do in the app", Icons.Outlined.PlayCircle, Accent.Purple, {
+                    vm.prefs.save(settings.copy(demoSeen = false))
+                })
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -477,7 +481,8 @@ private fun Group(
         }
         if (expanded) {
             Line()
-            content()
+            // Set in from the heading, so they read as belonging to it.
+            Column(Modifier.padding(start = 24.dp), content = content)
         }
     }
 }

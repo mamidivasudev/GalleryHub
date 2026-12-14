@@ -1,30 +1,27 @@
 package com.junksweep.app.ui.gallery
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedVisibility
 import com.junksweep.app.gallery.folderName
-import com.junksweep.app.ui.theme.tileBrush
 import com.junksweep.app.ui.theme.Leaf
 import com.junksweep.app.ui.theme.IconTile
 import com.junksweep.app.ui.theme.GlassCard
 import com.junksweep.app.ui.theme.Choice
 import com.junksweep.app.ui.theme.Accent
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.Folder
 import java.io.File
@@ -56,11 +53,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.Collections
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,7 +87,6 @@ import com.junksweep.app.gallery.GalleryViewModel
 import com.junksweep.app.gallery.MediaItem
 import com.junksweep.app.gallery.Route
 import com.junksweep.app.gallery.Source
-import androidx.compose.material.icons.filled.Settings
 
 private data class Tile(
     val key: String,
@@ -135,13 +127,46 @@ fun HomeScreen(vm: GalleryViewModel) {
         }
     }.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
 
-    val files = when {
-        query.isNotBlank() -> all.filter { it.name.contains(query.trim(), ignoreCase = true) }.take(300)
-        settings.showAllFiles -> all
-        else -> emptyList()
-    }
-
     Column(Modifier.fillMaxSize()) {
+        // The title stays put, clear of the status bar; only the pictures scroll.
+        Box(Modifier.fillMaxWidth()) {
+            Leaf(Modifier.align(Alignment.TopCenter).padding(start = 90.dp).size(96.dp, 56.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GalleryLogo(Modifier.size(40.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Gallery Hub",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "Organize. Clean. Edit. Protect.",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        // Wraps onto a second line on narrow screens instead of being cut off.
+                        maxLines = 2,
+                    )
+                }
+                IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Outlined.Search, "Search") }
+                IconButton(onClick = {
+                    try {
+                        context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                        Alignment.Center,
+                    ) { Icon(Icons.Outlined.PhotoCamera, "Camera", modifier = Modifier.size(22.dp)) }
+                }
+            }
+        }
         if (searching) {
             // Opening search brings up the keyboard straight away; back closes it again.
             val focus = remember { FocusRequester() }
@@ -165,167 +190,100 @@ fun HomeScreen(vm: GalleryViewModel) {
             )
         }
 
-        val listMode = settings.listView && !settings.showAllFiles && query.isBlank()
-        val grouped = settings.showAllFiles && query.isBlank()
-        val rows = remember(files, settings.groupBy, grouped) {
-            timeline(files, if (grouped) settings.groupBy else GroupBy.NONE)
-        }
-        val gridState = rememberLazyGridState()
-        // The buttons sit within reach of a thumb, and get out of the way while scrolling down.
-        var panelShown by remember(settings.showAllFiles) { mutableStateOf(true) }
-        var panelHeight by remember { mutableIntStateOf(0) }
-        val hideOnScroll = remember {
-            object : NestedScrollConnection {
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (consumed.y < -2f) panelShown = false else if (consumed.y > 2f) panelShown = true
-                    return Offset.Zero
-                }
+        // Albums and All photos sit side by side, so a swipe slides from one to the other.
+        val pager = rememberPagerState(initialPage = if (settings.showAllFiles) 1 else 0) { 2 }
+        val scope = rememberCoroutineScope()
+        // Remembered once the page has come to rest, so saving never interrupts the slide.
+        LaunchedEffect(pager) {
+            snapshotFlow { pager.settledPage }.collect { page ->
+                val saved = vm.prefs.settings.value
+                if (saved.showAllFiles != (page == 1)) vm.prefs.save(saved.copy(showAllFiles = page == 1))
             }
         }
-        val panelSpace = with(LocalDensity.current) { panelHeight.toDp() }
-        val showPanel = panelShown && query.isBlank()
-        val allPhotos by rememberUpdatedState(settings.showAllFiles)
-        val current by rememberUpdatedState(settings)
 
-        // A sideways swipe moves between Albums and All photos.
-        Box(
-            Modifier.fillMaxSize().nestedScroll(hideOnScroll).pointerInput(Unit) {
-                var moved = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { moved = 0f },
-                    onDragEnd = {
-                        val far = 72.dp.toPx()
-                        if (query.isBlank() && (moved < -far && !allPhotos || moved > far && allPhotos)) {
-                            vm.prefs.save(current.copy(showAllFiles = !allPhotos))
-                        }
-                    },
-                ) { change, amount ->
-                    moved += amount
-                    change.consume()
-                }
-            },
-        ) {
-        FastScroll(gridState, rows, grouped, Modifier.fillMaxSize(), if (showPanel) panelSpace else 0.dp) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(if (listMode) 1 else settings.columns),
-            modifier = Modifier.fillMaxSize(),
-            // Room at the end, so the last row can be scrolled clear of the buttons.
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = panelSpace + 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (query.isBlank()) {
-                item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth()) {
-                        Leaf(Modifier.align(Alignment.TopCenter).padding(start = 90.dp).size(96.dp, 56.dp))
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconTile(Icons.Filled.Image, Accent.Teal, size = 40.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Gallery Hub",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    "Organize. Clean. Edit. Protect.",
-                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    // Wraps onto a second line on narrow screens instead of being cut off.
-                                    maxLines = 2,
-                                )
-                            }
-                            IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Outlined.Search, "Search") }
-                            IconButton(onClick = {
-                                try {
-                                    context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
-                                }
-                            }) {
-                                Box(
-                                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
-                                    Alignment.Center,
-                                ) { Icon(Icons.Outlined.PhotoCamera, "Camera", modifier = Modifier.size(22.dp)) }
-                            }
-                        }
-                    }
-                }
-            }
-            state.message?.let { message ->
-                item(key = "message", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(message, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            if (state.loading) {
-                item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Text("Loading photos…") }
-            }
-            if (!settings.showAllFiles || query.isNotBlank()) {
-                items(tiles, key = { "a:${it.key}" }) { tile ->
-                    val hold = tile.folder?.let { folder -> { albumMenu = folder } }
-                    if (listMode) AlbumRow(tile, hold) { vm.open(tile.route) }
-                    else AlbumCell(tile, hold) { vm.open(tile.route) }
-                }
-            }
-            if (files.isNotEmpty()) {
-                if (query.isNotBlank()) {
-                    item(key = "files_title", span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Photos", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-                items(
-                    rows,
-                    key = { it.key },
-                    span = { GridItemSpan(if (it is Timeline.Heading) maxLineSpan else 1) },
-                    contentType = { it is Timeline.Heading },
-                ) { row ->
-                    when (row) {
-                        is Timeline.Heading -> DateHeading(row.label)
-                        is Timeline.Photo -> Thumbnail(
-                            row.item,
-                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
-                                .clickable { vm.open(Route.Viewer(Source.All, row.item.path)) },
-                        )
-                    }
-                }
-            }
-        }
-        }
-        androidx.compose.animation.AnimatedVisibility(
-            showPanel,
-            Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
-        ) {
-            Column(
-                Modifier.fillMaxWidth().onSizeChanged { panelHeight = it.height }
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.97f))
-                    // Stops touches between the buttons from reaching the pictures underneath.
-                    .pointerInput(Unit) { detectTapGestures {} }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+        // This changes what is shown, so it stays with the title; the rest is in the menu.
+        if (query.isBlank()) {
+            Row(
+                Modifier.padding(start = 12.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Choice("Albums", !settings.showAllFiles) { vm.prefs.save(settings.copy(showAllFiles = false)) }
-                    Choice("All photos", settings.showAllFiles) { vm.prefs.save(settings.copy(showAllFiles = true)) }
+                Choice("Albums", pager.targetPage == 0) { scope.launch { pager.animateScrollToPage(0) } }
+                Choice("All photos", pager.targetPage == 1) { scope.launch { pager.animateScrollToPage(1) } }
+            }
+        }
+
+        @Composable
+        fun Page(allPhotos: Boolean) {
+            val files = remember(all, allPhotos, query) {
+                when {
+                    query.isNotBlank() -> all.filter { it.name.contains(query.trim(), ignoreCase = true) }.take(300)
+                    allPhotos -> all
+                    else -> emptyList()
                 }
-                // The five share the width, so all of them show without scrolling.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val each = Modifier.weight(1f)
-                    Shortcut("Clean", Icons.Filled.CleaningServices, Accent.Teal, each) { vm.open(Route.Clean) }
-                    Shortcut("Private", Icons.Filled.Lock, Accent.Purple, each) { vm.open(Route.Lock) }
-                    Shortcut("Recent", Icons.Filled.History, Accent.Amber, each) { vm.open(Route.Grid(Source.Recent)) }
-                    Shortcut("Bin", Icons.Outlined.Delete, Accent.Green, each) { vm.open(Route.Grid(Source.Trash)) }
-                    Shortcut("Settings", Icons.Filled.Settings, Accent.Pink, each) { vm.open(Route.Settings) }
+            }
+            val listMode = settings.listView && !allPhotos && query.isBlank()
+            val grouped = allPhotos && query.isBlank()
+            val rows = remember(files, settings.groupBy, grouped) {
+                timeline(files, if (grouped) settings.groupBy else GroupBy.NONE)
+            }
+            val gridState = rememberLazyGridState()
+            FastScroll(gridState, rows, grouped, Modifier.fillMaxSize()) {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(if (listMode) 1 else settings.columns),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    state.message?.let { message ->
+                        item(key = "message", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(message, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    if (state.loading) {
+                        item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Text("Loading photos…") }
+                    }
+                    if (!allPhotos || query.isNotBlank()) {
+                        items(tiles, key = { "a:${it.key}" }) { tile ->
+                            val hold = tile.folder?.let { folder -> { albumMenu = folder } }
+                            if (listMode) AlbumRow(tile, hold) { vm.open(tile.route) }
+                            else AlbumCell(tile, hold) { vm.open(tile.route) }
+                        }
+                    }
+                    if (files.isNotEmpty()) {
+                        if (query.isNotBlank()) {
+                            item(key = "files_title", span = { GridItemSpan(maxLineSpan) }) {
+                                Text("Photos", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                        items(
+                            rows,
+                            key = { it.key },
+                            span = { GridItemSpan(if (it is Timeline.Heading) maxLineSpan else 1) },
+                            contentType = { it is Timeline.Heading },
+                        ) { row ->
+                            when (row) {
+                                is Timeline.Heading -> DateHeading(row.label)
+                                is Timeline.Photo -> Thumbnail(
+                                    row.item,
+                                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
+                                        .clickable { vm.open(Route.Viewer(Source.All, row.item.path)) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+
+        // A search shows albums and photos together, so there is nothing to swipe between.
+        if (query.isNotBlank()) {
+            Page(allPhotos = false)
+        } else {
+            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+                Page(allPhotos = page == 1)
+            }
         }
     }
 
@@ -355,19 +313,41 @@ fun HomeScreen(vm: GalleryViewModel) {
     }
 }
 
+/** The app's mark: a little landscape with a sun, on a bright tile. */
 @Composable
-private fun Shortcut(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(16.dp))
-            .background(tileBrush(color))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(2.dp))
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+private fun GalleryLogo(modifier: Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val corner = CornerRadius(w * 0.28f)
+        drawRoundRect(
+            Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFFFF4D8D), Color(0xFFFFA23A))),
+            cornerRadius = corner,
+        )
+        // The photo inside the frame: sky, sun and two hills.
+        val inset = w * 0.16f
+        val frame = Path().apply {
+            addRoundRect(RoundRect(inset, inset, w - inset, h - inset, CornerRadius(w * 0.12f)))
+        }
+        clipPath(frame) {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF4FC3F7), Color(0xFFB3E5FC))))
+            drawCircle(Color(0xFFFFD600), radius = w * 0.1f, center = Offset(w * 0.64f, h * 0.36f))
+            val back = Path().apply {
+                moveTo(w * 0.32f, h)
+                lineTo(w * 0.66f, h * 0.5f)
+                lineTo(w, h)
+                close()
+            }
+            drawPath(back, Color(0xFF2E7D32))
+            val front = Path().apply {
+                moveTo(0f, h)
+                lineTo(w * 0.36f, h * 0.44f)
+                lineTo(w * 0.72f, h)
+                close()
+            }
+            drawPath(front, Color(0xFF66BB6A))
+        }
+        drawPath(frame, Color.White, style = Stroke(width = w * 0.05f))
     }
 }
 
