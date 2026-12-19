@@ -690,7 +690,7 @@ private fun BarButton(
         modifier.clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = tint)
+        Icon(icon, null, tint = if (icon === WhatsAppIcon) Color.Unspecified else tint)
         // Small enough that eight names sit side by side.
         Text(label, color = if (tint == DeleteRed) DeleteRed else Muted, fontSize = 10.5.sp, maxLines = 1, softWrap = false)
     }

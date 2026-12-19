@@ -337,7 +337,7 @@ fun Action(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The name below says what it is, so the icon needs no description of its own.
-        Icon(icon, null, tint = tint)
+        Icon(icon, null, tint = if (icon === WhatsAppIcon) Color.Unspecified else tint)
         Text(label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }

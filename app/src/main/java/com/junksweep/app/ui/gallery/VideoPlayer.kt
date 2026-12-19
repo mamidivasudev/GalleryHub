@@ -376,7 +376,7 @@ fun RoundButton(
 @Composable
 private fun ControlButton(icon: ImageVector, label: String, onClick: (() -> Unit)?, size: Int = 30, tint: Color = Color.White) {
     IconButton(onClick = { onClick?.invoke() }, enabled = onClick != null, modifier = Modifier.size(56.dp)) {
-        Icon(icon, label, Modifier.size(size.dp), tint = if (onClick != null) tint else Color(0x55FFFFFF))
+        Icon(icon, label, Modifier.size(size.dp), tint = if (icon === WhatsAppIcon) Color.Unspecified else if (onClick != null) tint else Color(0x55FFFFFF))
     }
 }
 
