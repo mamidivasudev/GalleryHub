@@ -65,7 +65,7 @@ private class Card(val title: String, val text: String, val picture: @Composable
 
 private val cards = listOf(
     Card("Swipe down to delete", "On an open photo, pull it down. You have 5 seconds to undo.") { DeletePicture(it) },
-    Card("Swipe sideways", "Slide between your Albums and All photos.") { SwipePicture(it) },
+    Card("Swipe sideways", "Slide between your Albums and All files.") { SwipePicture(it) },
     Card("Everything in Menu", "Private, Clean, Recent, Bin, Favorites and Settings are one tap away.") { MenuPicture(it) },
     Card("Long press to select", "Press and hold the bottom bar to choose up to 3 folders for it.") { TabsPicture(it) },
     Card("One-hand mode", "Inside a folder, tap the arrow button to bring the screen down. Tap it again to move back.") {

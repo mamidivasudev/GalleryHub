@@ -85,7 +85,8 @@ data class GalleryState(
         get() = if (hiddenAlbums.isEmpty()) items else items.filterNot { it.folder in hiddenAlbums }
 
     fun itemsFor(source: Source): List<MediaItem> = when (source) {
-        Source.All -> shown.filterNot { it.isVideo }
+        // Photos and videos together, so a new recording is seen at the top.
+        Source.All -> shown
         Source.Videos -> withDotFiles(shown.filter { it.isVideo }) { it.isVideo && it.folder !in hiddenAlbums }
         Source.Recent -> maxOf(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000, recentClearedAt).let { since ->
             shown.filter { !it.isVideo && it.modified > since }

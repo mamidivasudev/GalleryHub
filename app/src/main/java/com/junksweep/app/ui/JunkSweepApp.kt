@@ -153,7 +153,12 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                         add(BarEntry("Photos", Icons.Outlined.PhotoLibrary, tab == 0) { select(0) })
                         add(BarEntry("Videos", Icons.Outlined.VideoLibrary, tab == 2) { select(2) })
                         settings.pinned.take(MAX_PINNED).forEachIndexed { index, path ->
-                            add(BarEntry(folderName(path), Icons.Outlined.Folder, tab == 4 + index) { select(4 + index) })
+                            // A green dot marks the tabs you chose yourself.
+                            add(
+                                BarEntry(folderName(path), Icons.Outlined.Folder, tab == 4 + index, Color(0xFF22C55E)) {
+                                    select(4 + index)
+                                }
+                            )
                         }
                         // Favorites is inside the menu, so this stays lit while looking at them.
                         add(

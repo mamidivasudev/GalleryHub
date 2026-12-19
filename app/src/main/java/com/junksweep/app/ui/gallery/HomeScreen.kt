@@ -197,7 +197,7 @@ fun HomeScreen(vm: GalleryViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Choice("Albums", pager.targetPage == 0) { scope.launch { pager.animateScrollToPage(0) } }
-                Choice("All photos", pager.targetPage == 1) { scope.launch { pager.animateScrollToPage(1) } }
+                Choice("All files", pager.targetPage == 1) { scope.launch { pager.animateScrollToPage(1) } }
             }
         }
 

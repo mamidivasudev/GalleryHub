@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -114,7 +115,14 @@ fun Choice(label: String, selected: Boolean, icon: ImageVector? = null, onClick:
     }
 }
 
-class BarEntry(val label: String, val icon: ImageVector, val selected: Boolean, val onClick: () -> Unit)
+/** [dot] puts a small coloured dot on the icon, to mark the tabs the user chose. */
+class BarEntry(
+    val label: String,
+    val icon: ImageVector,
+    val selected: Boolean,
+    val dot: Color? = null,
+    val onClick: () -> Unit,
+)
 
 /** The floating bottom bar, with the current tab sitting in a pill. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -133,7 +141,16 @@ fun BottomBar(entries: List<BarEntry>, onHold: () -> Unit) {
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(entry.icon, null, tint = if (entry.selected) colors.primary else tint)
+                    Box {
+                        Icon(entry.icon, null, tint = if (entry.selected) colors.primary else tint)
+                        entry.dot?.let {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).size(8.dp)
+                                    .background(it, CircleShape)
+                                    .border(1.dp, colors.surface, CircleShape),
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(
                         entry.label,
