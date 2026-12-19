@@ -1,6 +1,18 @@
 package com.junksweep.app.ui.gallery
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import com.junksweep.app.util.formatBytes
+import com.junksweep.app.ui.theme.DeleteRed
 import androidx.compose.ui.res.painterResource
 import com.junksweep.app.R
 import androidx.compose.foundation.pager.HorizontalPager
@@ -101,6 +113,14 @@ fun HomeScreen(vm: GalleryViewModel) {
         state.albums(settings.sort, state.folderImages).filterNot { it.path in state.hiddenAlbums }
     }
     val all = remember(state.items, state.hiddenAlbums) { state.itemsFor(Source.All) }
+    // Pictures ticked on the All files page.
+    var chosen by remember { mutableStateOf(emptySet<String>()) }
+    val selected = all.filter { it.path in chosen }
+    val selecting = selected.isNotEmpty()
+    val paths = selected.map { it.path }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmLock by remember { mutableStateOf(false) }
+    BackHandler(enabled = selecting) { chosen = emptySet() }
     // The album that was long-pressed, and the one a cover is being chosen for.
     var albumMenu by remember { mutableStateOf<String?>(null) }
     var coverFor by remember { mutableStateOf<String?>(null) }
@@ -220,7 +240,9 @@ fun HomeScreen(vm: GalleryViewModel) {
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(if (listMode) 1 else settings.columns),
-                    modifier = Modifier.fillMaxSize(),
+                    // Long-press, then slide across pictures to select them all.
+                    modifier = Modifier.fillMaxSize()
+                        .dragToSelect(gridState, if (grouped) files.map { it.path } else emptyList(), chosen) { chosen = it },
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -254,11 +276,29 @@ fun HomeScreen(vm: GalleryViewModel) {
                         ) { row ->
                             when (row) {
                                 is Timeline.Heading -> DateHeading(row.label)
-                                is Timeline.Photo -> Thumbnail(
-                                    row.item,
-                                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp))
-                                        .clickable { vm.open(Route.Viewer(Source.All, row.item.path)) },
-                                )
+                                is Timeline.Photo -> {
+                                    val item = row.item
+                                    val ticked = item.path in chosen
+                                    Box(
+                                        Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).semantics {
+                                            if (grouped) onLongClick { chosen = chosen + item.path; true }
+                                        }.clickable {
+                                            when {
+                                                selecting -> chosen = if (ticked) chosen - item.path else chosen + item.path
+                                                else -> vm.open(Route.Viewer(Source.All, item.path))
+                                            }
+                                        },
+                                    ) {
+                                        Thumbnail(item, Modifier.matchParentSize())
+                                        if (ticked) {
+                                            Box(Modifier.matchParentSize().background(Color(0x66000000)))
+                                            Icon(
+                                                Icons.Filled.CheckCircle, "Selected", tint = Color.White,
+                                                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -270,12 +310,43 @@ fun HomeScreen(vm: GalleryViewModel) {
         if (query.isNotBlank()) {
             Page(allPhotos = false)
         } else {
-            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+            HorizontalPager(
+                pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1,
+                userScrollEnabled = !selecting,
+            ) { page ->
                 Page(allPhotos = page == 1)
+            }
+            if (selecting) {
+                Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        val each = Modifier.weight(1f)
+                        Action("Share", Icons.Outlined.Share, each) { share(context, selected) }
+                        Action("Favorite", Icons.Outlined.FavoriteBorder, each) {
+                            vm.toggleFavorite(paths)
+                            chosen = emptySet()
+                        }
+                        Action("Lock", Icons.Outlined.Lock, each) { confirmLock = true }
+                        Action("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
+                    }
+                }
             }
         }
     }
 
+    if (confirmLock) {
+        LockDialog(paths.size, onYes = { vm.hide(paths); chosen = emptySet() }, onDismiss = { confirmLock = false })
+    }
+    if (confirmDelete) {
+        val permanent = !settings.useRecycleBin
+        ConfirmDialog(
+            title = if (permanent) "Delete permanently?" else "Move to recycle bin?",
+            text = "${selected.size} item(s), ${formatBytes(selected.sumOf { it.size })}." +
+                if (permanent) " This can't be undone." else " You can restore them later.",
+            confirm = "Delete",
+            onConfirm = { vm.delete(paths); chosen = emptySet() },
+            onDismiss = { confirmDelete = false },
+        )
+    }
     albumMenu?.let { folder ->
         ChoiceDialog(
             folderName(folder),

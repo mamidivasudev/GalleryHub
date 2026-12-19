@@ -37,6 +37,7 @@ sealed interface Route {
     data object Home : Route
     data class Grid(val source: Source) : Route
     data class Viewer(val source: Source, val path: String) : Route
+    data class Editor(val path: String) : Route
     data object Clean : Route
     data object Similar : Route
     data object Organize : Route

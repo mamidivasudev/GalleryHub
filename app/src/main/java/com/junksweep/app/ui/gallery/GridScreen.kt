@@ -318,7 +318,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
 
 /** One button of the selection bar: an icon with its name under it. */
 @Composable
-private fun Action(
+fun Action(
     label: String,
     icon: ImageVector,
     modifier: Modifier,

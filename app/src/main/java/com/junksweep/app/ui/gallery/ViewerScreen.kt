@@ -1,6 +1,7 @@
 package com.junksweep.app.ui.gallery
 
 import com.junksweep.app.gallery.folderName
+import com.junksweep.app.gallery.Route
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.TextFields
@@ -505,7 +506,7 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                         // Order: Share, Lock, Edit, Rotate, Favorite, Info, Delete, More.
                         if (!hiddenSource) {
                             BarButton("Lock", Icons.Outlined.Lock, each) { confirmLock = true }
-                            BarButton("Edit", Icons.Outlined.AutoFixHigh, each) { edit(context, item) }
+                            BarButton("Edit", Icons.Outlined.AutoFixHigh, each) { vm.open(Route.Editor(item.path)) }
                         }
                         BarButton("Rotate", Icons.Outlined.RotateRight, each) { rotation += 90f }
                         if (!hiddenSource) {

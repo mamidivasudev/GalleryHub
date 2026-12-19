@@ -172,7 +172,7 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                 )
             }
         ) { padding ->
-            val viewing = inGallery && galleryStack.last() is Route.Viewer
+            val viewing = inGallery && galleryStack.last().let { it is Route.Viewer || it is Route.Editor }
             Box(Modifier.fillMaxSize().padding(if (viewing) PaddingValues(0.dp) else padding)) {
                 if (inGallery) {
                     GalleryTab(gallery, onRemoveJunk = { tab = 1; vm.scan() })
