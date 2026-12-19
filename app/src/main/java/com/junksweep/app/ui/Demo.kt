@@ -64,6 +64,12 @@ import kotlinx.coroutines.launch
 private class Card(val title: String, val text: String, val picture: @Composable (Float) -> Unit)
 
 private val cards = listOf(
+    Card("Your photos stay on your phone", "Reading text in photos, smart groups and editing all happen on this phone. Nothing is uploaded.") {
+        Icon(Icons.Filled.Lock, null, Modifier.size(120.dp), tint = Accent.Teal)
+    },
+    Card("Search inside photos", "Type a word in search and find photos with that word written in them. Receipts, Documents, Forwards and Copies are sorted for you on the Albums page.") {
+        Icon(Icons.Filled.PhotoLibrary, null, Modifier.size(120.dp), tint = Accent.Teal)
+    },
     Card("Swipe down to delete", "On an open photo, pull it down. You have 5 seconds to undo.") { DeletePicture(it) },
     Card("Swipe sideways", "Slide between your Albums and All files.") { SwipePicture(it) },
     Card("Everything in Menu", "Private, Clean, Recent, Bin, Favorites and Settings are one tap away.") { MenuPicture(it) },

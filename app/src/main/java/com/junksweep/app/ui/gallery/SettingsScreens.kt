@@ -66,7 +66,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.Restore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,6 +119,25 @@ fun SettingsScreen(vm: GalleryViewModel) {
     var hiddenList by remember { mutableStateOf(false) }
     val state by vm.state.collectAsStateWithLifecycle()
     val activity = LocalContext.current as FragmentActivity
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                activity.contentResolver.openOutputStream(uri)?.use { it.write(vm.backupText().toByteArray()) } != null
+            }.getOrDefault(false)
+            Toast.makeText(activity, if (ok) "Backup saved" else "Couldn't save the backup", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val loadBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                activity.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+            }.getOrNull()
+            val ok = text != null && vm.restoreBackup(text)
+            Toast.makeText(
+                activity, if (ok) "Settings restored" else "That is not a Gallery Hub backup", Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 
     fun lock(on: Boolean) {
         // Both directions need a fingerprint, so nobody else can switch it off.
@@ -321,6 +344,14 @@ fun SettingsScreen(vm: GalleryViewModel) {
                 Line()
                 Link("App tutorial", "Learn about features and tips", Icons.Outlined.PlayCircle) {
                     vm.prefs.save(settings.copy(demoSeen = false))
+                }
+                Line()
+                Link("Back up settings", "Save favorites, pinned tabs and choices to a file", Icons.Outlined.Backup) {
+                    saveBackup.launch("gallery-hub-backup.json")
+                }
+                Line()
+                Link("Restore settings", "Load a backup made on this or another phone", Icons.Outlined.Restore) {
+                    loadBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                 }
             }
             Spacer(Modifier.height(16.dp))

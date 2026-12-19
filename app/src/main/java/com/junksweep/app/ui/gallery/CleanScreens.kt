@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PieChart
@@ -98,6 +100,12 @@ fun CleanScreen(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
             }
             RowCard("Similar photos", "Find look-alike shots", Icons.Filled.Image, Color(0xFF2979FF)) {
                 vm.open(Route.Similar)
+            }
+            RowCard("Exact copies", total(Source.Copies), Icons.Filled.ContentCopy, Color(0xFF7C4DFF)) {
+                vm.open(Route.Grid(Source.Copies))
+            }
+            RowCard("WhatsApp forwards", total(Source.Forwards), Icons.Filled.Forum, Color(0xFF00BFA5)) {
+                vm.open(Route.Grid(Source.Forwards))
             }
             RowCard("Large videos", total(Source.LargeVideos), Icons.Filled.Videocam, Color(0xFF00C853)) {
                 vm.open(Route.Grid(Source.LargeVideos))

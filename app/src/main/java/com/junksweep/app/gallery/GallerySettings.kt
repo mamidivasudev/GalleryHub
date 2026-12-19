@@ -1,6 +1,8 @@
 package com.junksweep.app.gallery
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.security.MessageDigest
@@ -110,6 +112,52 @@ class GalleryPrefs private constructor(context: Context) {
         get() = prefs.getStringSet("covers", emptySet()).orEmpty()
             .associate { it.substringBefore('\n') to it.substringAfter('\n') }
         set(value) = prefs.edit().putStringSet("covers", value.map { "${it.key}\n${it.value}" }.toSet()).apply()
+
+    /** Every setting, favorite, album choice and cover as text. The PIN and video positions are left out. */
+    fun exportBackup(): String {
+        val out = JSONObject()
+        for ((key, value) in prefs.all) {
+            if (key == "pin" || key == "salt" || key.startsWith("pos:")) continue
+            val entry = JSONObject()
+            when (value) {
+                is Boolean -> entry.put("t", "b").put("v", value)
+                is Int -> entry.put("t", "i").put("v", value)
+                is Long -> entry.put("t", "l").put("v", value)
+                is String -> entry.put("t", "s").put("v", value)
+                is Set<*> -> entry.put("t", "ss").put("v", JSONArray(value.map { it.toString() }))
+                else -> continue
+            }
+            out.put(key, entry)
+        }
+        return JSONObject().put("app", "Gallery Hub").put("version", 1).put("prefs", out).toString()
+    }
+
+    /** Puts a backup made by [exportBackup] back. False if the text is not a backup. */
+    fun importBackup(text: String): Boolean = try {
+        val root = JSONObject(text)
+        if (root.optString("app") != "Gallery Hub") throw IllegalArgumentException("not a backup")
+        val all = root.getJSONObject("prefs")
+        val edit = prefs.edit()
+        for (key in all.keys()) {
+            if (key == "pin" || key == "salt" || key.startsWith("pos:")) continue
+            val entry = all.getJSONObject(key)
+            when (entry.getString("t")) {
+                "b" -> edit.putBoolean(key, entry.getBoolean("v"))
+                "i" -> edit.putInt(key, entry.getInt("v"))
+                "l" -> edit.putLong(key, entry.getLong("v"))
+                "s" -> edit.putString(key, entry.getString("v"))
+                "ss" -> {
+                    val list = entry.getJSONArray("v")
+                    edit.putStringSet(key, (0 until list.length()).map { list.getString(it) }.toSet())
+                }
+            }
+        }
+        edit.apply()
+        _settings.value = read()
+        true
+    } catch (e: Exception) {
+        false
+    }
 
     fun videoPosition(path: String): Int = prefs.getInt("pos:$path", 0)
     fun saveVideoPosition(path: String, ms: Int) =

@@ -32,6 +32,10 @@ sealed interface Source {
     /** Photos with the look of receipts and bills, found from the words in them. */
     data object Receipts : Source
     data object Documents : Source
+    /** Pictures and videos that came in through WhatsApp, which are mostly forwards. */
+    data object Forwards : Source
+    /** Extra copies of a file that is already there, byte for byte. The oldest is kept out of this list. */
+    data object Copies : Source
     data object Trash : Source
     data object Private : Source
     data class Folder(val path: String) : Source
@@ -82,6 +86,7 @@ data class GalleryState(
     val indexTotal: Int = 0,
     val indexDone: Int = 0,
     val smart: SmartGroups = SmartGroups(),
+    val copies: Set<String> = emptySet(),
 ) {
     /** What the Images tab shows. Videos have their own tab. */
     val images: List<MediaItem> get() = items.filterNot { it.isVideo }
@@ -109,6 +114,8 @@ data class GalleryState(
         Source.Screenshots -> items.filter { it.isScreenshot() }
         Source.Receipts -> shown.filter { it.path in smart.receipts }
         Source.Documents -> shown.filter { it.path in smart.documents }
+        Source.Forwards -> shown.filter { it.isForward() }
+        Source.Copies -> shown.filter { it.path in copies }
         Source.Trash -> trash
         Source.Private -> hidden
         is Source.Folder -> folderImages.filter { it.folder == source.path }
@@ -137,6 +144,13 @@ data class GalleryState(
 fun folderName(path: String): String =
     if (File(path) == Environment.getExternalStorageDirectory()) "Internal storage" else File(path).name
 
+private val FORWARD_NAME = Regex("-WA\\d+")
+
+/** Received through WhatsApp (not sent from this phone). */
+fun MediaItem.isForward(): Boolean =
+    path.contains("/WhatsApp", ignoreCase = true) && !path.contains("/Sent", ignoreCase = true) &&
+        FORWARD_NAME.containsMatchIn(name)
+
 fun MediaItem.isScreenshot(): Boolean =
     !isVideo && (path.contains("/Screenshots/", ignoreCase = true) || name.startsWith("Screenshot", ignoreCase = true))
 
@@ -163,6 +177,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private var similarJob: Job? = null
     private val index = TextIndex(application)
     private var indexJob: Job? = null
+    private var copiesJob: Job? = null
+    private val hashes = HashMap<String, String?>()
 
     // Each bottom tab keeps its own place, filed under its first screen.
     private val saved = mutableMapOf<Route, List<Route>>()
@@ -218,6 +234,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val (t, h) = withContext(Dispatchers.IO) { trash.list() to private.list() }
                 _state.update { it.copy(loading = false, items = items, trash = t, hidden = h) }
                 startIndexing()
+                findCopies()
                 // Walking the storage takes longer, so the gallery is already on screen by then.
                 val dot = if (prefs.settings.value.showHidden) DotFiles.load(getApplication()) else emptyList()
                 // The setting may have been turned off while the storage was being walked.
@@ -261,6 +278,64 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             index.keepOnly(images.map { it.path }.toSet())
             refreshGroups()
         }
+    }
+
+    /** Finds files that are the same as another, by size first and then by their content. */
+    private fun findCopies() {
+        copiesJob?.cancel()
+        copiesJob = viewModelScope.launch(Dispatchers.IO) {
+            val extra = HashSet<String>()
+            _state.value.items.filter { it.size >= 10_000 }.groupBy { it.size }.values.filter { it.size > 1 }
+                .forEach { group ->
+                    val byHash = HashMap<String, MutableList<MediaItem>>()
+                    for (item in group) {
+                        ensureActive()
+                        val key = "${item.path}:${item.modified}"
+                        val hash = synchronized(hashes) { hashes.containsKey(key) to hashes[key] }
+                            .let { (known, value) -> if (known) value else quickHash(item.path).also { h -> synchronized(hashes) { hashes[key] = h } } }
+                        if (hash != null) byHash.getOrPut(hash) { mutableListOf() }.add(item)
+                    }
+                    byHash.values.filter { it.size > 1 }.forEach { same ->
+                        same.sortedBy { it.modified }.drop(1).forEach { extra += it.path }
+                    }
+                }
+            _state.update { it.copy(copies = extra) }
+        }
+    }
+
+    /** The size, the start and the end of a file, enough to tell two files apart for certain in practice. */
+    private fun quickHash(path: String): String? = runCatching {
+        val digest = java.security.MessageDigest.getInstance("SHA-1")
+        java.io.RandomAccessFile(path, "r").use { file ->
+            val length = file.length()
+            val buffer = ByteArray(256 * 1024)
+            digest.update(length.toString().toByteArray())
+            var read = file.read(buffer)
+            if (read > 0) digest.update(buffer, 0, read)
+            if (length > buffer.size) {
+                file.seek(maxOf(0L, length - buffer.size))
+                read = file.read(buffer)
+                if (read > 0) digest.update(buffer, 0, read)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    fun backupText(): String = prefs.exportBackup()
+
+    /** Puts a backup back and reloads the gallery. False if the file is not a Gallery Hub backup. */
+    fun restoreBackup(text: String): Boolean {
+        val ok = prefs.importBackup(text)
+        if (ok) {
+            _state.update {
+                it.copy(
+                    favorites = prefs.favorites, createdAlbums = prefs.albums, recentClearedAt = prefs.recentClearedAt,
+                    hiddenAlbums = prefs.hiddenAlbums, covers = prefs.covers,
+                )
+            }
+            refresh()
+        }
+        return ok
     }
 
     private fun refreshGroups() {

@@ -212,6 +212,8 @@ fun titleOf(source: Source): String = when (source) {
     Source.Screenshots -> "Screenshots"
     Source.Receipts -> "Receipts and bills"
     Source.Documents -> "Documents"
+    Source.Forwards -> "WhatsApp forwards"
+    Source.Copies -> "Exact copies"
     Source.Trash -> "Recycle bin"
     Source.Private -> "Private"
     is Source.Folder -> folderName(source.path)

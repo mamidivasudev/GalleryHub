@@ -76,9 +76,10 @@ class TextIndex(context: Context) : SQLiteOpenHelper(context.applicationContext,
                 val path = it.getString(0)
                 val body = it.getString(1)
                 val r = score(body, RECEIPT_WORDS, RECEIPT_STRONG)
+                val receiptSign = RECEIPT_STRONG.any { it in body }
                 val d = score(body, DOCUMENT_WORDS, DOCUMENT_STRONG)
                 when {
-                    r >= 3 && r >= d -> receipts += path
+                    r >= 3 && r >= d && (receiptSign || r >= 9) -> receipts += path
                     d >= 3 -> documents += path
                 }
             }
