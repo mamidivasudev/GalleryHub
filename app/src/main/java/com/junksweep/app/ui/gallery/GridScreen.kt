@@ -113,7 +113,7 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
     }
 
     // Inside a folder, one button slides the screen down so the top of it is within reach of a thumb.
-    val canLower = source is Source.Folder || source is Source.Pinned
+    val canLower = source is Source.Folder || source is Source.Pinned || source == Source.Videos || source == Source.Favorites
     var lowered by remember(source) { mutableStateOf(false) }
     val height by animateFloatAsState(if (lowered) 0.6f else 1f, label = "one hand")
 

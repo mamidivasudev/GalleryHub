@@ -1,6 +1,14 @@
 package com.junksweep.app.ui.gallery
 
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
@@ -121,6 +129,18 @@ fun HomeScreen(vm: GalleryViewModel) {
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmLock by remember { mutableStateOf(false) }
     BackHandler(enabled = selecting) { chosen = emptySet() }
+    // Photos with the searched words written in them.
+    val textHits by produceState(emptySet<String>(), query, state.indexDone, state.items) {
+        value = if (query.trim().length < 2) emptySet() else {
+            delay(250)
+            vm.textMatches(query)
+        }
+    }
+    // What could be cleared out of the way, shown as a card on the Albums page.
+    val screenshots = remember(state.items) { state.itemsFor(Source.Screenshots) }
+    val bigVideos = remember(state.items) { state.itemsFor(Source.LargeVideos) }
+    val freeable = remember(screenshots, bigVideos) { screenshots.sumOf { it.size } + bigVideos.sumOf { it.size } }
+    var cardHidden by rememberSaveable { mutableStateOf(false) }
     // The album that was long-pressed, and the one a cover is being chosen for.
     var albumMenu by remember { mutableStateOf<String?>(null) }
     var coverFor by remember { mutableStateOf<String?>(null) }
@@ -136,7 +156,11 @@ fun HomeScreen(vm: GalleryViewModel) {
         }
     }.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
 
-    Column(Modifier.fillMaxSize()) {
+    // One button slides the screen down so the top of it is within reach of a thumb.
+    var lowered by rememberSaveable { mutableStateOf(false) }
+    val lowerHeight by animateFloatAsState(if (lowered) 0.6f else 1f, label = "one hand")
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(lowerHeight)) {
         // The title stays put, clear of the status bar; only the pictures scroll.
         Box(Modifier.fillMaxWidth()) {
             Leaf(Modifier.align(Alignment.TopCenter).padding(start = 90.dp).size(96.dp, 56.dp))
@@ -223,9 +247,11 @@ fun HomeScreen(vm: GalleryViewModel) {
 
         @Composable
         fun Page(allPhotos: Boolean) {
-            val files = remember(all, allPhotos, query) {
+            val files = remember(all, allPhotos, query, textHits) {
                 when {
-                    query.isNotBlank() -> all.filter { it.name.contains(query.trim(), ignoreCase = true) }.take(300)
+                    query.isNotBlank() -> all.filter {
+                        it.name.contains(query.trim(), ignoreCase = true) || it.path in textHits
+                    }.take(300)
                     allPhotos -> all
                     else -> emptyList()
                 }
@@ -255,6 +281,37 @@ fun HomeScreen(vm: GalleryViewModel) {
                     if (state.loading) {
                         item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Text("Loading photos…") }
                     }
+                    if (query.isNotBlank() && state.indexTotal > 0) {
+                        item(key = "indexing", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "Still reading photos for text search: ${state.indexDone} of ${state.indexTotal}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (!allPhotos && query.isBlank() && !cardHidden && freeable >= 50L * 1024 * 1024) {
+                        item(key = "cleanup", span = { GridItemSpan(maxLineSpan) }) {
+                            GlassCard(Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.CleaningServices, null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Free up ${formatBytes(freeable)}", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            listOfNotNull(
+                                                screenshots.size.takeIf { it > 0 }?.let { "$it screenshots" },
+                                                bigVideos.size.takeIf { it > 0 }?.let { "$it large videos" },
+                                            ).joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                    TextButton(onClick = { vm.open(Route.Clean) }) { Text("Clean up") }
+                                    IconButton(onClick = { cardHidden = true }) { Icon(Icons.Filled.Close, "Hide") }
+                                }
+                            }
+                        }
+                    }
                     if (!allPhotos || query.isNotBlank()) {
                         items(tiles, key = { "a:${it.key}" }) { tile ->
                             val hold = tile.folder?.let { folder -> { albumMenu = folder } }
@@ -265,7 +322,11 @@ fun HomeScreen(vm: GalleryViewModel) {
                     if (files.isNotEmpty()) {
                         if (query.isNotBlank()) {
                             item(key = "files_title", span = { GridItemSpan(maxLineSpan) }) {
-                                Text("Photos", style = MaterialTheme.typography.titleMedium)
+                                val byText = files.count { it.path in textHits && !it.name.contains(query.trim(), ignoreCase = true) }
+                                Text(
+                                    if (byText > 0) "Photos · $byText with this text inside" else "Photos",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
                             }
                         }
                         items(
@@ -331,6 +392,18 @@ fun HomeScreen(vm: GalleryViewModel) {
                 }
             }
         }
+    }
+    if (!selecting) {
+        FloatingActionButton(
+            onClick = { lowered = !lowered },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        ) {
+            Icon(
+                if (lowered) Icons.Filled.KeyboardDoubleArrowUp else Icons.Filled.KeyboardDoubleArrowDown,
+                if (lowered) "Move the screen back up" else "One-hand mode: move the screen down",
+            )
+        }
+    }
     }
 
     if (confirmLock) {

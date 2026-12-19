@@ -7,7 +7,10 @@ import android.media.MediaScannerConnection
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.junksweep.app.util.formatBytes
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,6 +75,9 @@ data class GalleryState(
     val covers: Map<String, String> = emptyMap(),
     /** Hidden files, when the setting shows them. Kept apart so they don't flood All photos or Recent. */
     val dotFiles: List<MediaItem> = emptyList(),
+    /** Photos being read for the text search: how many in all and how many done. 0 when idle. */
+    val indexTotal: Int = 0,
+    val indexDone: Int = 0,
 ) {
     /** What the Images tab shows. Videos have their own tab. */
     val images: List<MediaItem> get() = items.filterNot { it.isVideo }
@@ -149,6 +155,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val stack = _stack.asStateFlow()
 
     private var similarJob: Job? = null
+    private val index = TextIndex(application)
+    private var indexJob: Job? = null
 
     // Each bottom tab keeps its own place, filed under its first screen.
     private val saved = mutableMapOf<Route, List<Route>>()
@@ -203,6 +211,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 val items = MediaRepository.load(getApplication())
                 val (t, h) = withContext(Dispatchers.IO) { trash.list() to private.list() }
                 _state.update { it.copy(loading = false, items = items, trash = t, hidden = h) }
+                startIndexing()
                 // Walking the storage takes longer, so the gallery is already on screen by then.
                 val dot = if (prefs.settings.value.showHidden) DotFiles.load(getApplication()) else emptyList()
                 // The setting may have been turned off while the storage was being walked.
@@ -214,6 +223,48 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    /** Reads the words in photos that are new or changed, one at a time, newest first. */
+    fun startIndexing() {
+        if (!prefs.settings.value.searchText) return
+        if (indexJob?.isActive == true) return
+        indexJob = viewModelScope.launch(Dispatchers.Default) {
+            val images = _state.value.items.filter {
+                !it.isVideo && File(it.path).extension.lowercase() in TextIndex.IMAGE_EXTENSIONS
+            }
+            val known = index.known()
+            val todo = images.filter { known[it.path] != it.modified }
+            if (todo.isNotEmpty()) {
+                _state.update { it.copy(indexTotal = todo.size, indexDone = 0) }
+                val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                try {
+                    for ((i, item) in todo.withIndex()) {
+                        ensureActive()
+                        // A photo that can't be read is kept as empty, so it isn't tried again.
+                        val text = runCatching { TextIndex.read(reader, item.path) }.getOrDefault("")
+                        index.put(item.path, item.modified, text)
+                        if (i % 5 == 4 || i == todo.lastIndex) _state.update { it.copy(indexDone = i + 1) }
+                    }
+                } finally {
+                    reader.close()
+                    _state.update { it.copy(indexTotal = 0, indexDone = 0) }
+                }
+            }
+            index.keepOnly(images.map { it.path }.toSet())
+        }
+    }
+
+    fun setSearchText(on: Boolean) {
+        prefs.save(prefs.settings.value.copy(searchText = on))
+        if (on) startIndexing() else {
+            indexJob?.cancel()
+            _state.update { it.copy(indexTotal = 0, indexDone = 0) }
+        }
+    }
+
+    /** Photos with [query] written in them. */
+    suspend fun textMatches(query: String): Set<String> =
+        withContext(Dispatchers.IO) { runCatching { index.search(query.trim()) }.getOrDefault(emptySet()) }
 
     fun setShowHidden(show: Boolean) {
         prefs.save(prefs.settings.value.copy(showHidden = show))

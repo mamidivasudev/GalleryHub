@@ -35,6 +35,8 @@ data class Settings(
     val demoSeen: Boolean = false,
     /** Also list what a file manager would call hidden files. */
     val showHidden: Boolean = false,
+    /** Read the words in photos, so that the search box can find them. */
+    val searchText: Boolean = true,
 )
 
 class GalleryPrefs private constructor(context: Context) {
@@ -60,6 +62,7 @@ class GalleryPrefs private constructor(context: Context) {
         groupBy = GroupBy.entries.getOrElse(prefs.getInt("group", 0)) { GroupBy.DAY },
         demoSeen = prefs.getBoolean("demoSeen", false),
         showHidden = prefs.getBoolean("hiddenFiles", false),
+        searchText = prefs.getBoolean("searchText", true),
     )
 
     fun save(s: Settings) {
@@ -79,6 +82,7 @@ class GalleryPrefs private constructor(context: Context) {
             putInt("group", s.groupBy.ordinal)
             putBoolean("demoSeen", s.demoSeen)
             putBoolean("hiddenFiles", s.showHidden)
+            putBoolean("searchText", s.searchText)
         }.apply()
         _settings.value = s
     }

@@ -66,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -295,6 +296,11 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     "Recycle bin", "Move deleted photos here instead of deleting them for good",
                     Icons.Outlined.Delete, settings.useRecycleBin,
                 ) { vm.prefs.save(settings.copy(useRecycleBin = it)) }
+                Line()
+                Toggle(
+                    "Search text in photos", "Read the words in photos on this phone, so the search finds them",
+                    Icons.Outlined.ImageSearch, settings.searchText, vm::setSearchText,
+                )
                 Line()
                 Setting("Appearance", "Choose your preferred theme", Icons.Outlined.Palette) {
                     // Dark is how the app starts, until something else is picked.
