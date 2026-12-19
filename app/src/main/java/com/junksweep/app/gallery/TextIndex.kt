@@ -14,6 +14,9 @@ import kotlin.coroutines.resumeWithException
  * The words found in each photo, kept on the phone so that the search box can find a photo by
  * what is written in it. Nothing leaves the phone.
  */
+/** Paths of the photos that look like receipts, and of those that look like documents. */
+data class SmartGroups(val receipts: Set<String> = emptySet(), val documents: Set<String> = emptySet())
+
 class TextIndex(context: Context) : SQLiteOpenHelper(context.applicationContext, "textindex.db", null, 1) {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -64,7 +67,50 @@ class TextIndex(context: Context) : SQLiteOpenHelper(context.applicationContext,
         }
     }
 
+    /** Sorts the photos read so far into receipts and documents, by the words found in them. */
+    fun groups(): SmartGroups {
+        val receipts = HashSet<String>()
+        val documents = HashSet<String>()
+        readableDatabase.rawQuery("SELECT path, body FROM t WHERE length(body) >= 15", null).use {
+            while (it.moveToNext()) {
+                val path = it.getString(0)
+                val body = it.getString(1)
+                val r = score(body, RECEIPT_WORDS, RECEIPT_STRONG)
+                val d = score(body, DOCUMENT_WORDS, DOCUMENT_STRONG)
+                when {
+                    r >= 3 && r >= d -> receipts += path
+                    d >= 3 -> documents += path
+                }
+            }
+        }
+        return SmartGroups(receipts, documents)
+    }
+
+    private fun score(body: String, words: List<String>, strong: List<String>): Int =
+        words.count { it in body } + 2 * strong.count { it in body }
+
     companion object {
+        private val RECEIPT_WORDS = listOf(
+            "total", "amount", "paid", "payment", "bill", "gst", "tax", "qty", "subtotal", "discount",
+            "balance", "cash", "upi", "txn", "transaction", "order", "debited", "credited", "₹", "rs.",
+            "inr", "price", "item", "thank you", "customer", "date",
+        )
+        private val RECEIPT_STRONG = listOf(
+            "receipt", "invoice", "gstin", "transaction id", "payment successful", "paid successfully",
+            "order id", "grand total", "net amount", "upi ref", "utr",
+        )
+        private val DOCUMENT_WORDS = listOf(
+            "name", "date of birth", "dob", "address", "father", "signature", "government", "certificate",
+            "number", "valid", "issued", "authority", "republic", "card", "form", "applicant", "gender",
+            "male", "female", "district", "pin code", "mobile", "photo",
+        )
+        private val DOCUMENT_STRONG = listOf(
+            "aadhaar", "aadhar", "unique identification", "permanent account", "income tax", "passport",
+            "driving licen", "voter", "election commission", "ration card", "marksheet", "mark sheet",
+            "bonafide", "transfer certificate", "birth certificate", "ifsc", "passbook", "pan card",
+            "government of india", "enrolment", "application form",
+        )
+
         val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif")
 
         /** Reads the words in one photo. The picture is made smaller first, so that this is quick. */

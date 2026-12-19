@@ -2,6 +2,8 @@ package com.junksweep.app.ui.gallery
 
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
@@ -109,6 +111,21 @@ private data class Tile(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** A shortcut to a group of photos found by what is written in them. */
+@Composable
+private fun SmartChip(title: String, count: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    GlassCard(modifier.clickable(onClick = onClick)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(title, fontWeight = FontWeight.Bold)
+                Text("$count photos", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 @Composable
 fun HomeScreen(vm: GalleryViewModel) {
     val context = LocalContext.current
@@ -140,6 +157,8 @@ fun HomeScreen(vm: GalleryViewModel) {
     val screenshots = remember(state.items) { state.itemsFor(Source.Screenshots) }
     val bigVideos = remember(state.items) { state.itemsFor(Source.LargeVideos) }
     val freeable = remember(screenshots, bigVideos) { screenshots.sumOf { it.size } + bigVideos.sumOf { it.size } }
+    val receipts = remember(state.items, state.smart) { state.itemsFor(Source.Receipts) }
+    val documents = remember(state.items, state.smart) { state.itemsFor(Source.Documents) }
     var cardHidden by rememberSaveable { mutableStateOf(false) }
     // The album that was long-pressed, and the one a cover is being chosen for.
     var albumMenu by remember { mutableStateOf<String?>(null) }
@@ -262,6 +281,10 @@ fun HomeScreen(vm: GalleryViewModel) {
                 timeline(files, if (grouped) settings.groupBy else GroupBy.NONE)
             }
             val gridState = rememberLazyGridState()
+            // The shortcuts are added above whatever is on screen, so bring them into view.
+            LaunchedEffect(receipts.isNotEmpty(), documents.isNotEmpty()) {
+                if (gridState.firstVisibleItemIndex <= 2) gridState.scrollToItem(0)
+            }
             FastScroll(gridState, rows, grouped, Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     state = gridState,
@@ -288,6 +311,22 @@ fun HomeScreen(vm: GalleryViewModel) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                    if (!allPhotos && query.isBlank() && (receipts.isNotEmpty() || documents.isNotEmpty())) {
+                        item(key = "smart", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (receipts.isNotEmpty()) {
+                                    SmartChip("Receipts", receipts.size, Icons.Filled.Receipt, Modifier.weight(1f)) {
+                                        vm.open(Route.Grid(Source.Receipts))
+                                    }
+                                }
+                                if (documents.isNotEmpty()) {
+                                    SmartChip("Documents", documents.size, Icons.Filled.Description, Modifier.weight(1f)) {
+                                        vm.open(Route.Grid(Source.Documents))
+                                    }
+                                }
+                            }
                         }
                     }
                     if (!allPhotos && query.isBlank() && !cardHidden && freeable >= 50L * 1024 * 1024) {

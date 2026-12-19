@@ -318,6 +318,8 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                     entry("Lock (Private)", Icons.Outlined.Lock) { confirmLock = true }
                 }
             }
+            if (!item.isVideo) entry("Info", Icons.Outlined.Info) { info = true }
+            if (!item.isVideo && !hiddenSource) entry("Lock (Private)", Icons.Outlined.Lock) { confirmLock = true }
             if (!hiddenSource) {
                 entry("Rename", Icons.Outlined.DriveFileRenameOutline) { rename = true }
                 if (!item.isVideo) {
@@ -505,9 +507,8 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
 
                             else -> BarButton("Share", Icons.Outlined.Share, each) { share(context, listOf(item)) }
                         }
-                        // Order: Share, Lock, Edit, Rotate, Favorite, Info, Delete, More.
+                        // Order: Share, Edit, Rotate, Favorite, Delete, More (Info and Lock are in More).
                         if (!hiddenSource) {
-                            BarButton("Lock", Icons.Outlined.Lock, each) { confirmLock = true }
                             BarButton("Edit", Icons.Outlined.AutoFixHigh, each) { vm.open(Route.Editor(item.path)) }
                         }
                         BarButton("Rotate", Icons.Outlined.RotateRight, each) { rotation += 90f }
@@ -520,13 +521,10 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                                 if (favorite) Color(0xFFFF5370) else Color.White,
                             ) { vm.toggleFavorite(listOf(item.path)) }
                         }
-                        BarButton("Info", Icons.Outlined.Info, each) { info = true }
                         BarButton("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
-                        if (!hiddenSource) {
-                            Box(each) {
-                                BarButton("More", Icons.Filled.MoreVert, Modifier.fillMaxWidth()) { menu = true }
-                                overflow()
-                            }
+                        Box(each) {
+                            BarButton("More", Icons.Filled.MoreVert, Modifier.fillMaxWidth()) { menu = true }
+                            overflow()
                         }
                     }
                 }

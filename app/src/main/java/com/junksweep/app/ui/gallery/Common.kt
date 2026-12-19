@@ -210,6 +210,8 @@ fun titleOf(source: Source): String = when (source) {
     Source.Favorites -> "Favorites"
     Source.LargeVideos -> "Large videos"
     Source.Screenshots -> "Screenshots"
+    Source.Receipts -> "Receipts and bills"
+    Source.Documents -> "Documents"
     Source.Trash -> "Recycle bin"
     Source.Private -> "Private"
     is Source.Folder -> folderName(source.path)

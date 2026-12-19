@@ -29,6 +29,9 @@ sealed interface Source {
     data object Favorites : Source
     data object LargeVideos : Source
     data object Screenshots : Source
+    /** Photos with the look of receipts and bills, found from the words in them. */
+    data object Receipts : Source
+    data object Documents : Source
     data object Trash : Source
     data object Private : Source
     data class Folder(val path: String) : Source
@@ -78,6 +81,7 @@ data class GalleryState(
     /** Photos being read for the text search: how many in all and how many done. 0 when idle. */
     val indexTotal: Int = 0,
     val indexDone: Int = 0,
+    val smart: SmartGroups = SmartGroups(),
 ) {
     /** What the Images tab shows. Videos have their own tab. */
     val images: List<MediaItem> get() = items.filterNot { it.isVideo }
@@ -103,6 +107,8 @@ data class GalleryState(
         Source.LargeVideos -> items.filter { it.isVideo && it.size >= LARGE_VIDEO_BYTES }
             .sortedByDescending { it.size }
         Source.Screenshots -> items.filter { it.isScreenshot() }
+        Source.Receipts -> shown.filter { it.path in smart.receipts }
+        Source.Documents -> shown.filter { it.path in smart.documents }
         Source.Trash -> trash
         Source.Private -> hidden
         is Source.Folder -> folderImages.filter { it.folder == source.path }
@@ -232,6 +238,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             val images = _state.value.items.filter {
                 !it.isVideo && File(it.path).extension.lowercase() in TextIndex.IMAGE_EXTENSIONS
             }
+            refreshGroups()
             val known = index.known()
             val todo = images.filter { known[it.path] != it.modified }
             if (todo.isNotEmpty()) {
@@ -244,6 +251,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                         val text = runCatching { TextIndex.read(reader, item.path) }.getOrDefault("")
                         index.put(item.path, item.modified, text)
                         if (i % 5 == 4 || i == todo.lastIndex) _state.update { it.copy(indexDone = i + 1) }
+                        if (i % 100 == 99) refreshGroups()
                     }
                 } finally {
                     reader.close()
@@ -251,7 +259,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             index.keepOnly(images.map { it.path }.toSet())
+            refreshGroups()
         }
+    }
+
+    private fun refreshGroups() {
+        val groups = runCatching { index.groups() }.getOrNull() ?: return
+        _state.update { it.copy(smart = groups) }
     }
 
     fun setSearchText(on: Boolean) {

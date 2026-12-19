@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -340,6 +341,11 @@ fun EditorScreen(vm: GalleryViewModel, path: String) {
                                     },
                                 )
 
+                                // Twist with two fingers to turn the photo, as with the slider below.
+                                Tool.Rotate -> detectTransformGestures { _, _, _, twist ->
+                                    angle = (angle + twist).coerceIn(-45f, 45f)
+                                }
+
                                 else -> {}
                             }
                         }
@@ -448,9 +454,10 @@ fun EditorScreen(vm: GalleryViewModel, path: String) {
                         ToolIcon("Mirror", Icons.Outlined.Flip) { reshape { PhotoEditor.flip(it, true) } }
                         ToolIcon("Upside", Icons.Outlined.Flip, flipped = true) { reshape { PhotoEditor.flip(it, false) } }
                     }
+                    Text("Twist the photo with two fingers, or use the slider", color = Soft, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Level", color = Soft, fontSize = 13.sp, modifier = Modifier.width(48.dp))
-                        Slider(angle, { angle = it }, Modifier.weight(1f), valueRange = -30f..30f)
+                        Slider(angle, { angle = it }, Modifier.weight(1f), valueRange = -45f..45f)
                         Text(
                             "${"%.0f".format(angle)}°", color = Color.White, fontSize = 13.sp,
                             modifier = Modifier.width(40.dp),
