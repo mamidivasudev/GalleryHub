@@ -98,7 +98,7 @@ fun IconTile(icon: ImageVector, color: Color, modifier: Modifier = Modifier, siz
 
 /** A small button that is filled when chosen, as in a row of choices. */
 @Composable
-fun Choice(label: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+fun Choice(label: String, selected: Boolean, icon: ImageVector? = null, caption: String? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val content = if (selected) colors.onPrimary else colors.onSurface
     Row(
@@ -111,7 +111,12 @@ fun Choice(label: String, selected: Boolean, icon: ImageVector? = null, onClick:
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         icon?.let { Icon(it, null, tint = content, modifier = Modifier.size(18.dp)) }
-        Text(label, color = content, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Column {
+            Text(label, color = content, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            caption?.let {
+                Text(it, color = content.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp))
+            }
+        }
     }
 }
 
@@ -121,6 +126,8 @@ class BarEntry(
     val icon: ImageVector,
     val selected: Boolean,
     val dot: Color? = null,
+    /** A colour for the icon's own tile; without it the icon is plain. */
+    val color: Color? = null,
     val onClick: () -> Unit,
 )
 
@@ -142,7 +149,15 @@ fun BottomBar(entries: List<BarEntry>, onHold: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box {
-                        Icon(entry.icon, null, tint = if (entry.selected) colors.primary else tint)
+                        if (entry.color != null) {
+                            Box(
+                                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
+                                    .background(Brush.verticalGradient(listOf(entry.color.copy(alpha = 0.75f), entry.color))),
+                                Alignment.Center,
+                            ) { Icon(entry.icon, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+                        } else {
+                            Icon(entry.icon, null, tint = if (entry.selected) colors.primary else tint)
+                        }
                         entry.dot?.let {
                             Box(
                                 Modifier.align(Alignment.TopEnd).size(8.dp)

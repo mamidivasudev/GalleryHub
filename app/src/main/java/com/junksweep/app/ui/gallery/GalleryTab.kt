@@ -77,6 +77,7 @@ fun GalleryTab(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
                 is Route.Trim -> TrimScreen(vm, route.path)
                 Route.Clean -> CleanScreen(vm, onRemoveJunk)
                 Route.Similar -> SimilarScreen(vm)
+                Route.Smart -> SmartScreen(vm)
                 Route.Organize -> OrganizeScreen(vm)
                 Route.Settings -> SettingsScreen(vm)
                 Route.Storage -> StorageScreen(vm)

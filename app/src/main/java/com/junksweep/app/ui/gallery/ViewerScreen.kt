@@ -311,7 +311,6 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
 
                     else -> entry("Share", Icons.Outlined.Share) { share(context, listOf(item)) }
                 }
-                entry("Delete", Icons.Outlined.Delete) { confirmDelete = true }
                 if (!hiddenSource) {
                     entry("Trim", Icons.Outlined.ContentCut) { vm.open(Route.Trim(item.path)) }
                     entry("Edit with another app", Icons.Outlined.AutoFixHigh) { edit(context, item) }
@@ -491,6 +490,8 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                         onPrevious = before?.let { page -> { goTo(page) } },
                         onNext = after?.let { page -> { goTo(page) } },
                         onRotate = { rotateScreen(activity) },
+                        onDelete = { confirmDelete = true },
+                        onWhatsApp = if (hiddenSource) null else ({ shareToWhatsApp(context, listOf(item)) }),
                     )
                 } else {
                     // One row, so each button takes an equal share of the width.
@@ -520,6 +521,9 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                                 each,
                                 if (favorite) Color(0xFFFF5370) else Color.White,
                             ) { vm.toggleFavorite(listOf(item.path)) }
+                        }
+                        if (!hiddenSource) {
+                            BarButton("WhatsApp", WhatsAppIcon, each, WhatsAppGreen) { shareToWhatsApp(context, listOf(item)) }
                         }
                         BarButton("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
                         Box(each) {

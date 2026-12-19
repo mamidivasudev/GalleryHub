@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
@@ -68,6 +69,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.junksweep.app.MainViewModel
 import com.junksweep.app.gallery.GalleryViewModel
 import com.junksweep.app.gallery.MAX_PINNED
+import com.junksweep.app.ui.gallery.defaultTab
+import com.junksweep.app.ui.gallery.tabName
 import com.junksweep.app.gallery.Route
 import com.junksweep.app.ui.gallery.FolderTabsDialog
 import com.junksweep.app.ui.gallery.GalleryTab
@@ -121,7 +124,10 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
             0 -> Route.Home
             2 -> Route.Grid(Source.Videos)
             3 -> Route.Grid(Source.Favorites)
-            else -> settings.pinned.getOrNull(tab - 4)?.let { Route.Grid(Source.Pinned(it)) }
+            SMART_TAB -> Route.Smart
+            else -> settings.pinned.getOrNull(tab - 4)?.let { key ->
+                defaultTab(key)?.route ?: Route.Grid(Source.Pinned(key))
+            }
         }
         val inGallery = rootOf(tab) != null
         LaunchedEffect(tab, settings.pinned) {
@@ -150,19 +156,20 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                 if (inGallery && galleryStack.size > 1) return@Scaffold
                 BottomBar(
                     buildList {
-                        add(BarEntry("Photos", Icons.Outlined.PhotoLibrary, tab == 0) { select(0) })
-                        add(BarEntry("Videos", Icons.Outlined.VideoLibrary, tab == 2) { select(2) })
+                        add(BarEntry("Photos", Icons.Outlined.PhotoLibrary, tab == 0, color = Color(0xFF3B82F6)) { select(0) })
+                        add(BarEntry("Videos", Icons.Outlined.VideoLibrary, tab == 2, color = Color(0xFFEF4444)) { select(2) })
                         settings.pinned.take(MAX_PINNED).forEachIndexed { index, path ->
                             // A green dot marks the tabs you chose yourself.
                             add(
-                                BarEntry(folderName(path), Icons.Outlined.Folder, tab == 4 + index, Color(0xFF22C55E)) {
+                                BarEntry(tabName(path), defaultTab(path)?.icon ?: Icons.Outlined.Folder, tab == 4 + index, Color(0xFF22C55E), if (path == "@bin") Color(0xFFF97316) else null) {
                                     select(4 + index)
                                 }
                             )
                         }
+                        add(BarEntry("Smart", Icons.Outlined.AutoAwesome, tab == SMART_TAB, color = Color(0xFF8B5CF6)) { select(SMART_TAB) })
                         // Favorites is inside the menu, so this stays lit while looking at them.
                         add(
-                            BarEntry("Menu", if (menuOpen) Icons.Filled.Close else Icons.Filled.Menu, menuOpen || tab == 3) {
+                            BarEntry("Menu", if (menuOpen) Icons.Filled.Close else Icons.Filled.Menu, menuOpen || tab == 3, color = Color(0xFFEC4899)) {
                                 menuOpen = !menuOpen
                             }
                         )
@@ -197,11 +204,19 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
                     ) {
                         // Favorites is at the bottom, nearest the thumb.
                         MenuEntry("Settings", Icons.Filled.Settings, Accent.Pink) { open(Route.Settings) }
-                        MenuEntry("Bin", Icons.Outlined.Delete, Accent.Green) { open(Route.Grid(Source.Trash)) }
-                        MenuEntry("Recent", Icons.Filled.History, Accent.Amber) { open(Route.Grid(Source.Recent)) }
-                        MenuEntry("Private", Icons.Filled.Lock, Accent.Purple) { open(Route.Lock) }
+                        if ("@bin" !in settings.pinned) {
+                            MenuEntry("Bin", Icons.Outlined.Delete, Accent.Green) { open(Route.Grid(Source.Trash)) }
+                        }
+                        if ("@recent" !in settings.pinned) {
+                            MenuEntry("Recent", Icons.Filled.History, Accent.Amber) { open(Route.Grid(Source.Recent)) }
+                        }
+                        if ("@private" !in settings.pinned) {
+                            MenuEntry("Private", Icons.Filled.Lock, Accent.Purple) { open(Route.Lock) }
+                        }
                         MenuEntry("Clean", Icons.Filled.CleaningServices, Accent.Teal) { open(Route.Clean) }
-                        MenuEntry("Favorites", Icons.Filled.Favorite, Accent.Red) { select(3) }
+                        if ("@favorites" !in settings.pinned) {
+                            MenuEntry("Favorites", Icons.Filled.Favorite, Accent.Red) { select(3) }
+                        }
                     }
                 }
             }
@@ -213,6 +228,9 @@ fun JunkSweepApp(vm: MainViewModel = viewModel()) {
         }
     }
 }
+
+/** The number of the Smart tab; the numbers from 4 up are the folders chosen for the bar. */
+private const val SMART_TAB = 100
 
 /** One choice in the menu: its name, then its icon in a circle. */
 @Composable

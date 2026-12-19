@@ -227,14 +227,20 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     val each = Modifier.weight(1f)
                     when (source) {
-                        Source.Trash -> Action("Restore", Icons.Outlined.RestoreFromTrash, each) {
-                            vm.restoreFromTrash(paths)
-                            done()
+                        Source.Trash -> {
+                            Action("Restore", Icons.Outlined.RestoreFromTrash, each) {
+                                vm.restoreFromTrash(paths)
+                                done()
+                            }
+                            Action("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
                         }
 
-                        Source.Private -> Action("Unlock", Icons.Outlined.LockOpen, each) {
-                            vm.unhide(paths)
-                            done()
+                        Source.Private -> {
+                            Action("Unlock", Icons.Outlined.LockOpen, each) {
+                                vm.unhide(paths)
+                                done()
+                            }
+                            Action("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
                         }
 
                         else -> {
@@ -247,10 +253,11 @@ fun GridScreen(vm: GalleryViewModel, source: Source) {
                                 done()
                             }
                             Action("Move", Icons.AutoMirrored.Outlined.DriveFileMove, each) { pickAlbum = true }
+                            Action("WhatsApp", WhatsAppIcon, each, WhatsAppGreen) { shareToWhatsApp(context, selected) }
+                            Action("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
                             Action("Lock", Icons.Outlined.Lock, each) { confirmLock = true }
                         }
                     }
-                    Action("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
                 }
             }
         }

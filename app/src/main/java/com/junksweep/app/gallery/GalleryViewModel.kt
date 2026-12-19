@@ -36,6 +36,8 @@ sealed interface Source {
     data object Forwards : Source
     /** Extra copies of a file that is already there, byte for byte. The oldest is kept out of this list. */
     data object Copies : Source
+    /** Photos that are out of focus or too dark to see. */
+    data object Poor : Source
     data object Trash : Source
     data object Private : Source
     data class Folder(val path: String) : Source
@@ -51,6 +53,8 @@ sealed interface Route {
     data class Trim(val path: String) : Route
     data object Clean : Route
     data object Similar : Route
+    /** The Smart tab: groups the app found by itself. */
+    data object Smart : Route
     data object Organize : Route
     data object Settings : Route
     data object Storage : Route
@@ -87,6 +91,7 @@ data class GalleryState(
     val indexDone: Int = 0,
     val smart: SmartGroups = SmartGroups(),
     val copies: Set<String> = emptySet(),
+    val poor: Set<String> = emptySet(),
 ) {
     /** What the Images tab shows. Videos have their own tab. */
     val images: List<MediaItem> get() = items.filterNot { it.isVideo }
@@ -116,6 +121,7 @@ data class GalleryState(
         Source.Documents -> shown.filter { it.path in smart.documents }
         Source.Forwards -> shown.filter { it.isForward() }
         Source.Copies -> shown.filter { it.path in copies }
+        Source.Poor -> shown.filter { it.path in poor }
         Source.Trash -> trash
         Source.Private -> hidden
         is Source.Folder -> folderImages.filter { it.folder == source.path }
@@ -178,6 +184,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val index = TextIndex(application)
     private var indexJob: Job? = null
     private var copiesJob: Job? = null
+    private var poorJob: Job? = null
+    private val quality = HashMap<String, Boolean>()
     private val hashes = HashMap<String, String?>()
 
     // Each bottom tab keeps its own place, filed under its first screen.
@@ -235,6 +243,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 _state.update { it.copy(loading = false, items = items, trash = t, hidden = h) }
                 startIndexing()
                 findCopies()
+                findPoor()
                 // Walking the storage takes longer, so the gallery is already on screen by then.
                 val dot = if (prefs.settings.value.showHidden) DotFiles.load(getApplication()) else emptyList()
                 // The setting may have been turned off while the storage was being walked.
@@ -300,6 +309,27 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
             _state.update { it.copy(copies = extra) }
+        }
+    }
+
+    /** Picks out photos that are blurry or dark. Each is looked at once; the answer is remembered. */
+    private fun findPoor() {
+        poorJob?.cancel()
+        poorJob = viewModelScope.launch(Dispatchers.IO) {
+            val found = HashSet<String>()
+            val images = _state.value.items.filter { !it.isVideo && !it.isScreenshot() && !it.isForward() }
+            for ((i, item) in images.withIndex()) {
+                ensureActive()
+                val key = "${item.path}:${item.modified}"
+                val bad = synchronized(quality) { quality[key] } ?: run {
+                    val result = PhotoQuality.check(item.path)?.isNotEmpty() ?: false
+                    synchronized(quality) { quality[key] = result }
+                    result
+                }
+                if (bad) found += item.path
+                if (i % 150 == 149) _state.update { it.copy(poor = found.toSet()) }
+            }
+            _state.update { it.copy(poor = found) }
         }
     }
 

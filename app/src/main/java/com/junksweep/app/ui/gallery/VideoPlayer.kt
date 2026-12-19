@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import com.junksweep.app.ui.theme.DeleteRed
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -303,6 +305,8 @@ fun VideoControls(
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
     onRotate: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onWhatsApp: (() -> Unit)? = null,
 ) {
     // While the thumb is held, show where it is rather than where the video is.
     var dragged by remember { mutableStateOf<Float?>(null) }
@@ -346,6 +350,8 @@ fun VideoControls(
                 size = 40,
             )
             ControlButton(Icons.Filled.SkipNext, "Next video", onNext)
+            if (onWhatsApp != null) ControlButton(WhatsAppIcon, "Share on WhatsApp", onWhatsApp, tint = WhatsAppGreen)
+            if (onDelete != null) ControlButton(Icons.Outlined.Delete, "Delete", onDelete, tint = DeleteRed)
             ControlButton(Icons.Filled.ScreenRotation, "Rotate", onRotate)
         }
     }
@@ -368,9 +374,9 @@ fun RoundButton(
 }
 
 @Composable
-private fun ControlButton(icon: ImageVector, label: String, onClick: (() -> Unit)?, size: Int = 30) {
+private fun ControlButton(icon: ImageVector, label: String, onClick: (() -> Unit)?, size: Int = 30, tint: Color = Color.White) {
     IconButton(onClick = { onClick?.invoke() }, enabled = onClick != null, modifier = Modifier.size(56.dp)) {
-        Icon(icon, label, Modifier.size(size.dp), tint = if (onClick != null) Color.White else Color(0x55FFFFFF))
+        Icon(icon, label, Modifier.size(size.dp), tint = if (onClick != null) tint else Color(0x55FFFFFF))
     }
 }
 

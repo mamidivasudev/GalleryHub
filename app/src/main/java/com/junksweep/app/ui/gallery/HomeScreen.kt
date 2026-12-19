@@ -1,7 +1,7 @@
 package com.junksweep.app.ui.gallery
 
 import androidx.compose.foundation.Image
-import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Forum
@@ -66,6 +66,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -113,21 +115,6 @@ private data class Tile(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
-/** A shortcut to a group of photos found by what is written in them. */
-@Composable
-private fun SmartChip(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    GlassCard(modifier.clickable(onClick = onClick)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.Bold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
-
 @Composable
 fun HomeScreen(vm: GalleryViewModel) {
     val context = LocalContext.current
@@ -155,15 +142,6 @@ fun HomeScreen(vm: GalleryViewModel) {
             vm.textMatches(query)
         }
     }
-    // What could be cleared out of the way, shown as a card on the Albums page.
-    val screenshots = remember(state.items) { state.itemsFor(Source.Screenshots) }
-    val bigVideos = remember(state.items) { state.itemsFor(Source.LargeVideos) }
-    val freeable = remember(screenshots, bigVideos) { screenshots.sumOf { it.size } + bigVideos.sumOf { it.size } }
-    val receipts = remember(state.items, state.smart) { state.itemsFor(Source.Receipts) }
-    val documents = remember(state.items, state.smart) { state.itemsFor(Source.Documents) }
-    val forwards = remember(state.items) { state.itemsFor(Source.Forwards) }
-    val copies = remember(state.items, state.copies) { state.itemsFor(Source.Copies) }
-    var cardHidden by rememberSaveable { mutableStateOf(false) }
     // The album that was long-pressed, and the one a cover is being chosen for.
     var albumMenu by remember { mutableStateOf<String?>(null) }
     var coverFor by remember { mutableStateOf<String?>(null) }
@@ -260,11 +238,20 @@ fun HomeScreen(vm: GalleryViewModel) {
         // This changes what is shown, so it stays with the title; the rest is in the menu.
         if (query.isBlank()) {
             Row(
-                Modifier.padding(start = 12.dp, bottom = 8.dp),
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Choice("Albums", pager.targetPage == 0) { scope.launch { pager.animateScrollToPage(0) } }
                 Choice("All files", pager.targetPage == 1) { scope.launch { pager.animateScrollToPage(1) } }
+                // A small note beside the tabs, only while All files is the page in view.
+                if (pager.targetPage == 1) {
+                    Text(
+                        "photos & videos",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                }
             }
         }
 
@@ -285,10 +272,6 @@ fun HomeScreen(vm: GalleryViewModel) {
                 timeline(files, if (grouped) settings.groupBy else GroupBy.NONE)
             }
             val gridState = rememberLazyGridState()
-            // The shortcuts are added above whatever is on screen, so bring them into view.
-            LaunchedEffect(receipts.isNotEmpty(), documents.isNotEmpty()) {
-                if (gridState.firstVisibleItemIndex <= 2) gridState.scrollToItem(0)
-            }
             FastScroll(gridState, rows, grouped, Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     state = gridState,
@@ -315,60 +298,6 @@ fun HomeScreen(vm: GalleryViewModel) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                    }
-                    if (!allPhotos && query.isBlank() && (receipts.isNotEmpty() || documents.isNotEmpty())) {
-                        item(key = "smart", span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (receipts.isNotEmpty()) {
-                                    SmartChip("Receipts", "${receipts.size} photos", Icons.Filled.Receipt, Modifier.weight(1f)) {
-                                        vm.open(Route.Grid(Source.Receipts))
-                                    }
-                                }
-                                if (documents.isNotEmpty()) {
-                                    SmartChip("Documents", "${documents.size} photos", Icons.Filled.Description, Modifier.weight(1f)) {
-                                        vm.open(Route.Grid(Source.Documents))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (!allPhotos && query.isBlank() && (forwards.isNotEmpty() || copies.isNotEmpty())) {
-                        item(key = "smart2", span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (forwards.isNotEmpty()) {
-                                    SmartChip("Forwards", "${forwards.size} · ${formatBytes(forwards.sumOf { it.size })}", Icons.Filled.Forum, Modifier.weight(1f)) {
-                                        vm.open(Route.Grid(Source.Forwards))
-                                    }
-                                }
-                                if (copies.isNotEmpty()) {
-                                    SmartChip("Copies", "${copies.size} · ${formatBytes(copies.sumOf { it.size })}", Icons.Filled.ContentCopy, Modifier.weight(1f)) {
-                                        vm.open(Route.Grid(Source.Copies))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (!allPhotos && query.isBlank() && !cardHidden && freeable >= 50L * 1024 * 1024) {
-                        item(key = "cleanup", span = { GridItemSpan(maxLineSpan) }) {
-                            GlassCard(Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.CleaningServices, null, tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Free up ${formatBytes(freeable)}", fontWeight = FontWeight.Bold)
-                                        Text(
-                                            listOfNotNull(
-                                                screenshots.size.takeIf { it > 0 }?.let { "$it screenshots" },
-                                                bigVideos.size.takeIf { it > 0 }?.let { "$it large videos" },
-                                            ).joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                    TextButton(onClick = { vm.open(Route.Clean) }) { Text("Clean up") }
-                                    IconButton(onClick = { cardHidden = true }) { Icon(Icons.Filled.Close, "Hide") }
-                                }
-                            }
                         }
                     }
                     if (!allPhotos || query.isNotBlank()) {
@@ -445,8 +374,9 @@ fun HomeScreen(vm: GalleryViewModel) {
                             vm.toggleFavorite(paths)
                             chosen = emptySet()
                         }
-                        Action("Lock", Icons.Outlined.Lock, each) { confirmLock = true }
+                        Action("WhatsApp", WhatsAppIcon, each, WhatsAppGreen) { shareToWhatsApp(context, selected) }
                         Action("Delete", Icons.Outlined.Delete, each, DeleteRed) { confirmDelete = true }
+                        Action("Lock", Icons.Outlined.Lock, each) { confirmLock = true }
                     }
                 }
             }

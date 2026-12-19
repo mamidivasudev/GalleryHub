@@ -375,6 +375,22 @@ fun SettingsScreen(vm: GalleryViewModel) {
     }
 }
 
+/** A heading that opens and closes the list under it. */
+@Composable
+private fun SectionTitle(title: String, open: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+        Icon(
+            if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            if (open) "Close" else "Open",
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
 /** Chooses the folders that get their own tab in the bottom bar. */
 @Composable
 fun FolderTabsDialog(vm: GalleryViewModel, onClose: () -> Unit) {
@@ -382,11 +398,15 @@ fun FolderTabsDialog(vm: GalleryViewModel, onClose: () -> Unit) {
     val settings by vm.prefs.settings.collectAsStateWithLifecycle()
     // Every folder, including ones with only videos, and any chosen one that has since gone.
     val folders = remember(state.items, state.createdAlbums, settings.pinned) {
-        (state.albums(AlbumSort.NAME).map { it.path } + settings.pinned).distinct()
+        (state.albums(AlbumSort.NAME).map { it.path } + settings.pinned.filter { defaultTab(it) == null }).distinct()
     }
     var chosen by remember { mutableStateOf(settings.pinned) }
     // A folder ticked when all the places were taken, waiting to hear which one it replaces.
     var extra by remember { mutableStateOf<String?>(null) }
+    // Both lists start closed; a tap on the title opens or closes it.
+    var selectedOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var foldersOpen by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = { onClose() }) {
         GlassCard(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
             Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp)) {
@@ -395,7 +415,7 @@ fun FolderTabsDialog(vm: GalleryViewModel, onClose: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Choose up to $MAX_PINNED folders",
+                            "Choose up to $MAX_PINNED tabs",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
@@ -407,25 +427,57 @@ fun FolderTabsDialog(vm: GalleryViewModel, onClose: () -> Unit) {
                     }
                     IconButton(onClick = { onClose() }) { Icon(Icons.Filled.Close, "Close") }
                 }
-                Text(
-                    "Selected:  ${chosen.size} / $MAX_PINNED",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
-                )
-                // The chosen folders, in bottom-bar order. Tap one to take it out.
-                if (chosen.isNotEmpty()) {
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        chosen.forEach { path ->
-                            Choice("${folderName(path)}  ✕", selected = true) { chosen = chosen - path }
+                // The chosen tabs, in bottom-bar order. Tap the title to see them; tap one to take it out.
+                SectionTitle("Selected:  ${chosen.size} / $MAX_PINNED", selectedOpen) { selectedOpen = !selectedOpen }
+                if (selectedOpen) {
+                    chosen.forEach { key ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .clickable { chosen = chosen - key }.padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tabName(key), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Icon(Icons.Filled.Close, "Take out", modifier = Modifier.size(18.dp))
                         }
+                    }
+                    if (chosen.isEmpty()) {
+                        Text("Nothing chosen yet", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
                     }
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(folders, key = { it }) { path ->
+                    item(key = "defaults_title") {
+                        SectionTitle("From the menu", menuOpen) { menuOpen = !menuOpen }
+                    }
+                    items(if (menuOpen) DefaultTabs else emptyList(), key = { it.key }) { tab ->
+                        val ticked = tab.key in chosen
+                        GlassCard(Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .toggleable(ticked) {
+                                        when {
+                                            !it -> chosen = chosen - tab.key
+                                            chosen.size < MAX_PINNED -> chosen = chosen + tab.key
+                                            else -> extra = tab.key
+                                        }
+                                    }
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(52.dp, 42.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    Alignment.Center,
+                                ) { Icon(tab.icon, null, tint = MaterialTheme.colorScheme.primary) }
+                                Spacer(Modifier.width(12.dp))
+                                Text(tab.label, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Checkbox(ticked, onCheckedChange = null)
+                            }
+                        }
+                    }
+                    item(key = "folders_title") {
+                        SectionTitle("Folders", foldersOpen) { foldersOpen = !foldersOpen }
+                    }
+                    items(if (foldersOpen) folders else emptyList(), key = { it }) { path ->
                         val ticked = path in chosen
                         val name = folderName(path)
                         val inside = state.items.filter { it.folder == path }
@@ -485,7 +537,7 @@ fun FolderTabsDialog(vm: GalleryViewModel, onClose: () -> Unit) {
             title = { Text("Already $MAX_PINNED selected") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Which one should \"${folderName(added)}\" replace?")
+                    Text("Which one should \"${tabName(added)}\" replace?")
                     chosen.forEach { old ->
                         OutlinedButton(
                             onClick = {
@@ -496,7 +548,7 @@ fun FolderTabsDialog(vm: GalleryViewModel, onClose: () -> Unit) {
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                "${folderName(old)}  (${placeOf(old)})",
+                                if (defaultTab(old) != null) tabName(old) else "${folderName(old)}  (${placeOf(old)})",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

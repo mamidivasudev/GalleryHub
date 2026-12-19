@@ -27,12 +27,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Screenshot
@@ -101,6 +104,9 @@ fun CleanScreen(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
             RowCard("Similar photos", "Find look-alike shots", Icons.Filled.Image, Color(0xFF2979FF)) {
                 vm.open(Route.Similar)
             }
+            RowCard("Blurry and dark photos", total(Source.Poor), Icons.Filled.BlurOn, Color(0xFF8D6E63)) {
+                vm.open(Route.Grid(Source.Poor))
+            }
             RowCard("Exact copies", total(Source.Copies), Icons.Filled.ContentCopy, Color(0xFF7C4DFF)) {
                 vm.open(Route.Grid(Source.Copies))
             }
@@ -115,6 +121,55 @@ fun CleanScreen(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
             }
             RowCard("Empty the recycle bin", total(Source.Trash), Icons.Filled.Delete, DeleteRed) {
                 vm.open(Route.Grid(Source.Trash))
+            }
+        }
+    }
+}
+
+/** The Smart tab: every group the app finds by itself, in a grid that fills the screen without scrolling. */
+@Composable
+fun SmartScreen(vm: GalleryViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    fun total(source: Source): String {
+        val list = state.itemsFor(source)
+        return if (list.isEmpty()) "Nothing found" else "${list.size} · ${formatBytes(list.sumOf { it.size })}"
+    }
+    class Entry(val title: String, val subtitle: String, val icon: ImageVector, val color: Color, val route: Route)
+    val entries = listOf(
+        Entry("Receipts", total(Source.Receipts), Icons.Filled.Receipt, Color(0xFF00ACC1), Route.Grid(Source.Receipts)),
+        Entry("Documents", total(Source.Documents), Icons.Filled.Description, Color(0xFF2979FF), Route.Grid(Source.Documents)),
+        Entry("Forwards", total(Source.Forwards), Icons.Filled.Forum, Color(0xFF00BFA5), Route.Grid(Source.Forwards)),
+        Entry("Exact copies", total(Source.Copies), Icons.Filled.ContentCopy, Color(0xFF7C4DFF), Route.Grid(Source.Copies)),
+        Entry("Similar photos", "Look-alike shots", Icons.Filled.Image, Color(0xFF5C6BC0), Route.Similar),
+        Entry("Blurry and dark", total(Source.Poor), Icons.Filled.BlurOn, Color(0xFF8D6E63), Route.Grid(Source.Poor)),
+        Entry("Screenshots", total(Source.Screenshots), Icons.Filled.Screenshot, Color(0xFFFF9100), Route.Grid(Source.Screenshots)),
+        Entry("Large videos", total(Source.LargeVideos), Icons.Filled.Videocam, Color(0xFF00C853), Route.Grid(Source.LargeVideos)),
+    )
+    Column(Modifier.fillMaxSize()) {
+        TopRow("Smart", null)
+        // Each row takes an equal share of what is left, so nothing needs scrolling.
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            entries.chunked(2).forEach { pair ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { e ->
+                        ElevatedCard(onClick = { vm.open(e.route) }, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.Center) {
+                                Badge(e.icon, e.color)
+                                Spacer(Modifier.height(10.dp))
+                                Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(
+                                    e.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
