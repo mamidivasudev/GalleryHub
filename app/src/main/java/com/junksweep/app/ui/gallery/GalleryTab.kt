@@ -74,6 +74,7 @@ fun GalleryTab(vm: GalleryViewModel, onRemoveJunk: () -> Unit) {
                 is Route.Grid -> GridScreen(vm, route.source)
                 is Route.Viewer -> ViewerScreen(vm, route.source, route.path)
                 is Route.Editor -> EditorScreen(vm, route.path)
+                is Route.Trim -> TrimScreen(vm, route.path)
                 Route.Clean -> CleanScreen(vm, onRemoveJunk)
                 Route.Similar -> SimilarScreen(vm)
                 Route.Organize -> OrganizeScreen(vm)

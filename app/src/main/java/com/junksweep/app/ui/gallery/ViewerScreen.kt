@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -312,7 +313,8 @@ fun ViewerScreen(vm: GalleryViewModel, source: Source, startPath: String) {
                 }
                 entry("Delete", Icons.Outlined.Delete) { confirmDelete = true }
                 if (!hiddenSource) {
-                    entry("Edit", Icons.Outlined.AutoFixHigh) { edit(context, item) }
+                    entry("Trim", Icons.Outlined.ContentCut) { vm.open(Route.Trim(item.path)) }
+                    entry("Edit with another app", Icons.Outlined.AutoFixHigh) { edit(context, item) }
                     entry("Lock (Private)", Icons.Outlined.Lock) { confirmLock = true }
                 }
             }
